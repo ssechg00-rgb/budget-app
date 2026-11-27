@@ -1,0 +1,117 @@
+package com.kosh.budget.data
+
+import androidx.room.withTransaction
+import com.kosh.budget.domain.Money
+import com.kosh.budget.domain.Stats
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+class Repository(private val db: AppDatabase) {
+    val accounts: Flow<List<Account>> = db.accountDao().observeAll()
+    val categories: Flow<List<Category>> = db.categoryDao().observeAll()
+    val entries: Flow<List<Entry>> = db.entryDao().observeAll()
+    val budgets: Flow<List<Budget>> = db.budgetDao().observeAll()
+
+    suspend fun seedIfEmpty() {
+        if (db.accountDao().count() > 0) return
+        db.withTransaction {
+            db.accountDao().insertAll(Seed.accounts(LocalDate.now()))
+            db.categoryDao().insertAll(Seed.categories())
+        }
+    }
+
+    suspend fun getEntry(id: Long): Entry? = db.entryDao().get(id)
+
+    suspend fun saveEntry(entry: Entry) {
+        if (entry.id == 0L) db.entryDao().insert(entry) else db.entryDao().update(entry)
+    }
+
+    suspend fun deleteEntry(id: Long) {
+        db.entryDao().delete(id)
+    }
+
+    suspend fun saveAccount(account: Account) {
+        if (account.id == 0L) db.accountDao().insert(account) else db.accountDao().update(account)
+    }
+
+    /** Deletes the account only if no entry uses it. Returns true when deleted. */
+    suspend fun deleteAccountIfUnused(id: Long): Boolean {
+        if (db.entryDao().countForAccount(id) > 0) return false
+        db.accountDao().delete(id)
+        return true
+    }
+
+    suspend fun saveCategory(category: Category) {
+        if (category.id == 0L) {
+            val order = db.categoryDao().maxSortOrder() + 1
+            db.categoryDao().insert(category.copy(sortOrder = order))
+        } else {
+            db.categoryDao().update(category)
+        }
+    }
+
+    /** Deletes the category only if no entry uses it. Returns true when deleted. */
+    suspend fun deleteCategoryIfUnused(id: Long): Boolean {
+        if (db.entryDao().countForCategory(id) > 0) return false
+        db.withTransaction {
+            db.budgetDao().deleteForCategory(id)
+            db.categoryDao().delete(id)
+        }
+        return true
+    }
+
+    suspend fun budgetsFor(monthKey: Int): List<Budget> = db.budgetDao().forMonth(monthKey)
+
+    suspend fun saveBudgets(monthKey: Int, amounts: Map<Long, Long>) {
+        db.withTransaction {
+            db.budgetDao().deleteMonth(monthKey)
+            db.budgetDao().insertAll(amounts.filter { it.value > 0L }.map { Budget(monthKey, it.key, it.value) })
+        }
+    }
+
+    suspend fun exportJson(settings: AppSettings): String = Backup.toJson(
+        db.accountDao().getAll(),
+        db.categoryDao().getAll(),
+        db.entryDao().getAll(),
+        db.budgetDao().getAll(),
+        settings
+    )
+
+    /** Replaces everything with the backup's contents. Throws if the file is not a valid backup. */
+    suspend fun importJson(text: String): Backup.Data {
+        val data = Backup.fromJson(text)
+        db.withTransaction {
+            db.budgetDao().deleteAll()
+            db.entryDao().deleteAll()
+            db.categoryDao().deleteAll()
+            db.accountDao().deleteAll()
+            db.accountDao().insertAll(data.accounts)
+            db.categoryDao().insertAll(data.categories)
+            db.entryDao().insertAll(data.entries)
+            db.budgetDao().insertAll(data.budgets)
+        }
+        return data
+    }
+
+    suspend fun exportCsv(): String {
+        val accounts = db.accountDao().getAll().associateBy { it.id }
+        val categories = db.categoryDao().getAll().associateBy { it.id }
+        val sb = StringBuilder("Date,Type,Amount,Category,Group,Account,To account,Counts for month,Note\n")
+        for (e in db.entryDao().getAll().sortedBy { it.date }) {
+            val cat = e.categoryId?.let { categories[it] }
+            sb.append(LocalDate.ofEpochDay(e.date)).append(',')
+                .append(e.type.lowercase()).append(',')
+                .append(Money.plain(e.amount)).append(',')
+                .append(csv(cat?.name ?: "")).append(',')
+                .append(csv(cat?.groupName ?: "")).append(',')
+                .append(csv(accounts[e.accountId]?.name ?: "")).append(',')
+                .append(csv(e.toAccountId?.let { accounts[it]?.name } ?: "")).append(',')
+                .append(Stats.label(e.monthKey)).append(',')
+                .append(csv(e.note)).append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun csv(s: String): String =
+        if (s.contains(',') || s.contains('"') || s.contains('\n')) "\"" + s.replace("\"", "\"\"") + "\"" else s
+}

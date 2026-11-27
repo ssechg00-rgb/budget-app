@@ -1,0 +1,185 @@
+package com.kosh.budget.ui.insights
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kosh.budget.domain.Money
+import com.kosh.budget.domain.MonthStats
+import com.kosh.budget.domain.Stats
+import com.kosh.budget.ui.MainViewModel
+import com.kosh.budget.ui.components.KCard
+import com.kosh.budget.ui.components.MonthSwitcher
+import com.kosh.budget.ui.components.ProgressBar
+import com.kosh.budget.ui.components.ScreenHeader
+import com.kosh.budget.ui.theme.LocalPalette
+import kotlin.math.roundToInt
+
+@Composable
+fun InsightsScreen(vm: MainViewModel) {
+    val p = LocalPalette.current
+    val settings by vm.settings.collectAsState()
+    val month by vm.month.collectAsState()
+    val entries by vm.entries.collectAsState()
+    val accounts by vm.accounts.collectAsState()
+    val categories by vm.categories.collectAsState()
+    val indian = settings.numberFormat == "indian"
+    val fmt: (Long) -> String = { Money.format(it, indian) }
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val catMap = remember(categories) { categories.associateBy { it.id } }
+    val six = remember(month, entries, accMap) {
+        (5 downTo 0).map { Stats.compute(Stats.shift(month, -it), entries, accMap) }
+    }
+    val current = six.last()
+    val spentRows = remember(current, catMap) {
+        current.spentByCategory.entries
+            .groupBy { catMap[it.key]?.groupName ?: "Other" }
+            .map { (group, list) -> group to list.sumOf { it.value } }
+            .sortedByDescending { it.second }
+    }
+    val incomeRows = remember(current, catMap) {
+        current.incomeByCategory
+            .map { (id, amount) -> (catMap[id]?.name ?: "Other") to amount }
+            .sortedByDescending { it.second }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item { ScreenHeader("Insights") }
+        item { MonthSwitcher(month, onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) }) }
+        item { KeptCard(six, settings.goalPercent) }
+        item {
+            BreakdownCard(
+                title = "Where the money went",
+                rows = spentRows,
+                total = current.spent,
+                color = p.spend,
+                fmt = fmt,
+                empty = "No spending entered for this month yet."
+            )
+        }
+        item {
+            BreakdownCard(
+                title = "Income by source",
+                rows = incomeRows,
+                total = current.income,
+                color = p.income,
+                fmt = fmt,
+                empty = "No income entered for this month yet."
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeptCard(months: List<MonthStats>, goal: Int) {
+    val p = LocalPalette.current
+    val maxTotal = (months.maxOfOrNull { maxOf(it.income, it.spent + it.invested) } ?: 0L).coerceAtLeast(1L)
+    KCard {
+        Text("How much of your income you kept", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Legend("Spent", p.spend)
+            Legend("Invested", p.invest)
+            Legend("Saved in bank", p.saved)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth().height(160.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            months.forEach { m ->
+                Column(
+                    Modifier.fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    val kept = m.keptPercent
+                    Text(
+                        if (kept != null) "$kept%" else "–",
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = if (kept != null && kept >= goal) p.income else p.warn
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val total = maxOf(m.income, m.spent + m.invested)
+                    val frac = (total.toFloat() / maxTotal.toFloat()).coerceIn(0.03f, 1f)
+                    Column(
+                        Modifier
+                            .width(26.dp)
+                            .fillMaxHeight(frac * 0.65f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(p.line)
+                    ) {
+                        val saved = (m.income - m.spent - m.invested).coerceAtLeast(0L)
+                        val parts = listOf(saved to p.saved, m.invested to p.invest, m.spent to p.spend)
+                            .filter { it.first > 0L }
+                        parts.forEach { (v, c) ->
+                            Box(Modifier.fillMaxWidth().weight(v.toFloat()).background(c))
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(Stats.shortLabel(m.monthKey), fontSize = 11.sp, color = p.faint)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Each bar is that month's income. Kept = invested + saved in bank. Your goal is $goal%.",
+            fontSize = 12.sp, color = p.muted
+        )
+    }
+}
+
+@Composable
+private fun Legend(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 12.sp, color = LocalPalette.current.muted)
+    }
+}
+
+@Composable
+private fun BreakdownCard(
+    title: String,
+    rows: List<Pair<String, Long>>,
+    total: Long,
+    color: Color,
+    fmt: (Long) -> String,
+    empty: String
+) {
+    val p = LocalPalette.current
+    KCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.weight(1f))
+            Text(fmt(total), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+        }
+        if (rows.isEmpty()) {
+            Text(empty, fontSize = 13.sp, color = p.faint, modifier = Modifier.padding(top = 8.dp))
+        }
+        rows.forEach { (label, amount) ->
+            val pct = if (total > 0L) ((amount * 100.0) / total).roundToInt() else 0
+            Column(Modifier.padding(top = 12.dp)) {
+                Row {
+                    Text(label, fontSize = 14.sp, color = p.text, modifier = Modifier.weight(1f))
+                    Text("${fmt(amount)} · $pct%", fontSize = 13.sp, color = p.muted)
+                }
+                Spacer(Modifier.height(6.dp))
+                ProgressBar(if (total > 0L) amount.toFloat() / total.toFloat() else 0f, color)
+            }
+        }
+    }
+}
