@@ -167,9 +167,9 @@ fun SettingsScreen(
                 ToolRow("Export entries (CSV)", "Every entry as a spreadsheet file that opens in Excel.") {
                     saveCsv.launch("kosh-entries-${LocalDate.now()}.csv")
                 }
-                ToolRow("Import statement", "Read a bank, UPI or credit card statement (PDF, Excel, CSV, SMS).", onImport)
-                ToolRow("Statement passwords", "Passwords Kosh remembers for protected PDFs.", onPasswords)
-                ToolRow("Categories & income sources", "Add, rename or hide categories such as salary, rent, dividends.", onCategories)
+                ToolRow("Import statement", "Read a bank, UPI or credit card statement (PDF, Excel, CSV, SMS).", onClick = onImport)
+                ToolRow("Statement passwords", "Passwords Kosh remembers for protected PDFs.", onClick = onPasswords)
+                ToolRow("Categories & income sources", "Add, rename or hide categories such as salary, rent, dividends.", onClick = onCategories)
                 ToolRow("Application reset", "Delete all entries, budgets and accounts and start again.", danger = true) { confirmReset = true }
                 val st = status
                 if (st != null) Text(st, fontSize = 13.sp, color = p.warn, modifier = Modifier.padding(4.dp))
