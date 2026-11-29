@@ -57,18 +57,22 @@ fun DetailScreen(
     var addSub by remember { mutableStateOf(false) }
 
     val isGroup = kind == "group"
+    val isOwn = kind == "own"
     val members = remember(categories, kind, key) {
-        if (isGroup) categories.filter { it.kind == CategoryKind.EXPENSE && it.groupName == key }
+        if (isOwn) emptyList()
+        else if (isGroup) categories.filter { it.kind == CategoryKind.EXPENSE && it.groupName == key }
         else categories.filter { it.id.toString() == key }
     }
     val ids = remember(members) { members.map { it.id }.toSet() }
-    val isIncome = members.firstOrNull()?.kind == CategoryKind.INCOME
-    val title = if (isGroup) key else members.firstOrNull()?.name ?: "Category"
+    val isIncome = isOwn || members.firstOrNull()?.kind == CategoryKind.INCOME
+    val title = if (isOwn) "From my own accounts" else if (isGroup) key else members.firstOrNull()?.name ?: "Category"
     val catNames = remember(categories) { categories.associate { it.id to it.name } }
     val accNames = remember(accounts) { accounts.associate { it.id to it.name } }
 
-    val list = remember(entries, month, ids) {
-        entries.filter { it.monthKey == month && it.categoryId in ids && it.type != EntryType.TRANSFER }
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val list = remember(entries, month, ids, isOwn, key, accMap) {
+        if (isOwn) Stats.ownTransfersIn(month, entries, accMap, key.toLongOrNull() ?: -1L)
+        else entries.filter { it.monthKey == month && it.categoryId in ids && it.type != EntryType.TRANSFER }
     }
     val total = list.sumOf { it.amount }
     val lastMonth = remember(entries, month, ids) {
@@ -122,7 +126,7 @@ fun DetailScreen(
                                 if (planned > 0L && total > planned) p.danger else Color.Unspecified
                             )
                         }
-                        Figure("Last month", fmt(lastMonth))
+                        if (!isOwn) Figure("Last month", fmt(lastMonth))
                     }
                     DonutRing(fraction = (pct / 100.0).toFloat(), color = ringColor, diameter = 120.dp, thickness = 12.dp) {
                         Text(
@@ -138,8 +142,10 @@ fun DetailScreen(
                         "${list.size} ${if (list.size == 1) "entry" else "entries"}",
                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted, modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { onAdd(members.firstOrNull()?.id ?: 0L) }) {
-                        Text(if (isIncome) "+ Add income" else "+ Add expense", color = p.income, fontWeight = FontWeight.SemiBold)
+                    if (!isOwn) {
+                        TextButton(onClick = { onAdd(members.firstOrNull()?.id ?: 0L) }) {
+                            Text(if (isIncome) "+ Add income" else "+ Add expense", color = p.income, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -172,7 +178,7 @@ fun DetailScreen(
                     }
                     Text(
                         fmt(e.amount), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (e.type == EntryType.INCOME) p.income else p.text
+                        color = if (e.type == EntryType.INCOME || isOwn) p.income else p.text
                     )
                 }
             }

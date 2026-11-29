@@ -369,7 +369,7 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
                         }
                         if (manualMonth == null && autoMonth != dateMonth) {
                             Text(
-                                "Salary received in the last days of a month counts for the next month. You can turn this off in Settings.",
+                                "Salary received in the last week of a month counts for the next month. You can turn this off in Settings.",
                                 fontSize = 12.sp, color = p.faint
                             )
                         }

@@ -20,6 +20,36 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
+    /** Adds categories introduced after the first install. Safe to run on every start. */
+    suspend fun ensureDefaults() {
+        val cats = db.categoryDao().getAll()
+        if (cats.isNotEmpty() && cats.none { it.name.equals(Seed.RECEIVED_FROM_OTHERS, ignoreCase = true) }) {
+            val order = db.categoryDao().maxSortOrder() + 1
+            db.categoryDao().insert(
+                Category(name = Seed.RECEIVED_FROM_OTHERS, kind = CategoryKind.INCOME, groupName = "Income", sortOrder = order)
+            )
+        }
+    }
+
+    /**
+     * Salary received in the last week of a month now counts for the next month (it used to be the last 4 days).
+     * Moves salary entries that still sit where the old rule put them; an entry the user moved by hand is left alone.
+     */
+    suspend fun widenSalaryWindow() {
+        val salaryIds = db.categoryDao().getAll().filter { it.name.contains("salary", ignoreCase = true) }.map { it.id }.toSet()
+        if (salaryIds.isEmpty()) return
+        db.withTransaction {
+            for (e in db.entryDao().getAll()) {
+                if (e.type != EntryType.INCOME || e.categoryId !in salaryIds) continue
+                val d = LocalDate.ofEpochDay(e.date)
+                val base = Stats.monthKey(d)
+                val old = if (d.dayOfMonth > d.lengthOfMonth() - 4) Stats.shift(base, 1) else base
+                val now = Stats.defaultMonthKey(EntryType.INCOME, "salary", d, true)
+                if (e.monthKey == old && now != old) db.entryDao().update(e.copy(monthKey = now))
+            }
+        }
+    }
+
     suspend fun getEntry(id: Long): Entry? = db.entryDao().get(id)
 
     suspend fun accountsSnapshot(): List<Account> = db.accountDao().getAll()

@@ -285,7 +285,7 @@ fun SettingsScreen(
                     )
                     SwitchRow(
                         "Month-end salary counts for next month",
-                        "Salary received in the last 4 days of a month is counted as next month's income. You can still change it on each entry.",
+                        "Salary received in the last week of a month is counted as next month's income. You can still change it on each entry.",
                         settings.salaryNextMonth
                     ) { on -> vm.updateSettings { it.copy(salaryNextMonth = on) } }
                 }

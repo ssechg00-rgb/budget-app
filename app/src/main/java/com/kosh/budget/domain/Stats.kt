@@ -53,12 +53,15 @@ object Stats {
 
     fun shortLabel(key: Int): String = monthOf(key).format(shortFormat)
 
-    /** Salary received in the last 4 days of a month counts for the next month (when the setting is on). */
+    /** Salary received in the last week of a month is counted as the next month's income. */
+    const val SALARY_WINDOW_DAYS = 7
+
+    /** Salary received in the last week of a month counts for the next month (when the setting is on). */
     fun defaultMonthKey(type: String, categoryName: String?, date: LocalDate, salaryRule: Boolean): Int {
         val key = monthKey(date)
         if (salaryRule && type == EntryType.INCOME && categoryName != null &&
             categoryName.contains("salary", ignoreCase = true) &&
-            date.dayOfMonth > date.lengthOfMonth() - 4
+            date.dayOfMonth > date.lengthOfMonth() - SALARY_WINDOW_DAYS
         ) {
             return shift(key, 1)
         }
@@ -138,4 +141,39 @@ object Stats {
             banks.sumOf { b[it.id] ?: 0L }
         }
     }
+
+    /** What an entry does to one account's balance. */
+    private fun flow(e: Entry, id: Long): Long {
+        var d = 0L
+        if (e.accountId == id) d += if (e.type == EntryType.INCOME) e.amount else -e.amount
+        if (e.type == EntryType.TRANSFER && e.toAccountId == id) d += e.amount
+        return d
+    }
+
+    /**
+     * Balance of one account at the end of [day]. The opening balance is the balance at the start of the
+     * opening date; for earlier days it is worked back from there, so the balance on the 1st of a past month
+     * is right even when the opening balance was set later from a statement.
+     */
+    fun balanceAt(account: Account, entries: List<Entry>, day: Long): Long {
+        var bal = account.openingBalance
+        val start = account.openingDate
+        if (day >= start - 1) {
+            for (e in entries) if (e.date >= start && e.date <= day) bal += flow(e, account.id)
+        } else {
+            for (e in entries) if (e.date > day && e.date < start) bal -= flow(e, account.id)
+        }
+        return bal
+    }
+
+    /** Accounts whose money is spendable: bank accounts, cash and wallets. */
+    fun isPool(a: Account?): Boolean =
+        a != null && (a.type == AccountType.BANK || a.type == AccountType.CASH || a.type == AccountType.WALLET)
+
+    /** Transfers received by [toId] in month [key] from the user's other bank, cash or wallet accounts. */
+    fun ownTransfersIn(key: Int, entries: List<Entry>, accounts: Map<Long, Account>, toId: Long): List<Entry> =
+        entries.filter { e ->
+            e.type == EntryType.TRANSFER && e.monthKey == key && e.toAccountId == toId && e.accountId != toId &&
+                isPool(accounts[e.accountId]) && isPool(accounts[toId])
+        }
 }

@@ -63,6 +63,7 @@ fun HomeScreen(
     var sortBySpent by rememberSaveable { mutableStateOf(false) }
     var compact by rememberSaveable { mutableStateOf(false) }
     var incomeOpen by rememberSaveable { mutableStateOf(true) }
+    var balanceOpen by rememberSaveable { mutableStateOf(true) }
     var spendOpen by rememberSaveable { mutableStateOf(true) }
     var monthMenu by remember { mutableStateOf(false) }
     var accMenu by remember { mutableStateOf(false) }
@@ -78,11 +79,17 @@ fun HomeScreen(
     val totalBudget = remember(planned, expenseCats) { expenseCats.sumOf { planned[it.id] ?: 0L } }
     val incomeCats = remember(categories) { categories.filter { it.kind == CategoryKind.INCOME } }
 
-    val income = stats.income
+    // Choosing one account (say SBI) counts what other own accounts moved into it, e.g. Canara -> SBI.
+    val ownList = remember(month, entries, accMap, accFilter) {
+        if (accFilter >= 0L) Stats.ownTransfersIn(month, entries, accMap, accFilter) else emptyList()
+    }
+    val ownIn = ownList.sumOf { it.amount }
+    val income = stats.income + ownIn
     val spent = stats.spent
-    val saved = stats.saved
+    val saved = income - spent - stats.invested
+    val kept = income - spent
     val remaining = if (totalBudget > 0L) totalBudget - spent else income - spent
-    val keptPct = stats.keptPercent
+    val keptPct = if (income > 0L) ((kept * 100.0) / income).roundToInt() else null
     val goal = settings.goalPercent
 
     val ringBase = if (totalBudget > 0L) totalBudget else income
@@ -168,7 +175,7 @@ fun HomeScreen(
                         "Income spent", if (income > 0L) String.format(Locale.ENGLISH, "%.2f %%", spent * 100.0 / income) else "—",
                         "Remaining to spend", fmt(remaining), rightColor = if (remaining < 0L) p.danger else Color.Unspecified
                     )
-                    TileRow("Net Disposable Income", fmt(income), "Provisional balance", fmt(stats.kept), rightColor = if (stats.kept < 0L) p.danger else Color.Unspecified)
+                    TileRow("Net Disposable Income", fmt(income), "Provisional balance", fmt(kept), rightColor = if (kept < 0L) p.danger else Color.Unspecified)
                     TileRow("Total Expenditure", fmt(spent), "Total budgeted", fmt(totalBudget))
                     TileRow(
                         "Invested", fmt(stats.invested),
@@ -204,7 +211,36 @@ fun HomeScreen(
                 }
             }
 
-            // Money received
+            // Balance on the 1st of the month (not part of income)
+            item {
+                val firstDay = remember(month) { Stats.monthOf(month).atDay(1).toEpochDay() }
+                val onFirst = remember(accounts, entries, accFilter, firstDay) {
+                    accounts.filter { !it.archived && Stats.isPool(it) && (accFilter < 0L || it.id == accFilter) }
+                        .map { it to Stats.balanceAt(it, entries, firstDay - 1) }
+                        .filter { (a, bal) -> bal != 0L || a.type == AccountType.BANK }
+                }
+                if (onFirst.isNotEmpty()) {
+                    SectionCard(
+                        title = "Balance on 1 ${Stats.shortLabel(month)}", amount = fmt(onFirst.sumOf { it.second }),
+                        amountColor = p.text, open = balanceOpen, onToggle = { balanceOpen = !balanceOpen }, onAdd = null
+                    ) {
+                        for ((a, bal) in onFirst) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(a.name, size = 36.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(a.name, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
+                                Text(fmt(bal), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (bal < 0L) p.danger else p.text)
+                            }
+                        }
+                        Text(
+                            "Money in your accounts at the start of the month. It is not part of Net Disposable Income.",
+                            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Money received: salary of the last week of last month, then everything from other sources
             item {
                 SectionCard(
                     title = "Net Disposable Income", amount = fmt(income), amountColor = p.income, open = incomeOpen,
@@ -212,22 +248,23 @@ fun HomeScreen(
                 ) {
                     val rows = incomeCats.filter { (stats.incomeByCategory[it.id] ?: 0L) > 0L }
                         .sortedByDescending { stats.incomeByCategory[it.id] ?: 0L }
-                    if (rows.isEmpty()) {
+                    val payNames = setOf("arrears", "allowances & claims")
+                    val pay = rows.filter { it.name.contains("salary", ignoreCase = true) || it.name.lowercase() in payNames }
+                    val other = rows.filterNot { it in pay }
+                    if (rows.isEmpty() && ownIn == 0L) {
                         Text(
                             "No income received in this month yet. Tap + to add salary or any other money received.",
                             fontSize = 13.sp, color = p.faint, modifier = Modifier.padding(14.dp)
                         )
                     }
-                    for (c in rows) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onOpenDetail("income", c.id.toString()) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Avatar(c.name, size = 36.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(c.name, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
-                            Text(fmt(stats.incomeByCategory[c.id] ?: 0L), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.income)
-                        }
+                    if (pay.isNotEmpty()) {
+                        IncomeHeader("Salary & pay", fmt(pay.sumOf { stats.incomeByCategory[it.id] ?: 0L }))
+                        for (c in pay) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
+                    }
+                    if (other.isNotEmpty() || ownIn > 0L) {
+                        IncomeHeader("Cash received from other sources", fmt(other.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn))
+                        for (c in other) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
+                        if (ownIn > 0L) IncomeRow("From my own accounts", fmt(ownIn)) { onOpenDetail("own", accFilter.toString()) }
                     }
                 }
             }
@@ -287,7 +324,7 @@ fun HomeScreen(
                     m
                 }
                 SectionCard(
-                    title = "Savings & investments", amount = fmt(stats.kept), amountColor = p.text, open = true,
+                    title = "Savings & investments", amount = fmt(kept), amountColor = p.text, open = true,
                     onToggle = null, onAdd = null
                 ) {
                     InfoRow("Saved in bank", fmt(saved), if (saved < 0L) p.danger else p.income)
@@ -310,6 +347,29 @@ private fun TileRow(l1: String, v1: String, l2: String, v2: String, rightColor: 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatTile(l1, v1, Modifier.weight(1f), leftColor)
         StatTile(l2, v2, Modifier.weight(1f), rightColor)
+    }
+}
+
+@Composable
+private fun IncomeHeader(label: String, amount: String) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted, modifier = Modifier.weight(1f))
+        Text(amount, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+    }
+}
+
+@Composable
+private fun IncomeRow(name: String, amount: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(name, size = 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(name, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
+        Text(amount, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.income)
     }
 }
 

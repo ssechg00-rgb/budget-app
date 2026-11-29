@@ -48,7 +48,15 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
     val deleted: SharedFlow<Entry> = _deleted
 
     init {
-        viewModelScope.launch { repo.seedIfEmpty() }
+        viewModelScope.launch {
+            repo.seedIfEmpty()
+            repo.ensureDefaults()
+            val prefs = app.getSharedPreferences("kosh_migrations", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("salaryWeek", false)) {
+                if (app.settings.state.value.salaryNextMonth) repo.widenSalaryWindow()
+                prefs.edit().putBoolean("salaryWeek", true).apply()
+            }
+        }
     }
 
     fun offerFile(file: PickedFile) {

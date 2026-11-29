@@ -5,6 +5,7 @@ import com.kosh.budget.data.AccountType
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.CategoryKind
 import com.kosh.budget.data.EntryType
+import com.kosh.budget.data.Seed
 
 /** What Kosh proposes for one statement row. The user can change any of it before importing. */
 data class Suggestion(
@@ -66,7 +67,7 @@ object Categoriser {
 
     private val chargeWords = listOf(
         "sms charges", "charges on actual", "annual charges", "debit card annual", "atm charges", "service charge",
-        "amc charges", "min bal", "minimum balance", "gst on", "folio charges", "cheque book"
+        "amc charges", "atmcard amc", "card amc", "min bal", "minimum balance", "gst on", "folio charges", "cheque book"
     )
     private val atmWords = listOf("atm", "nwd", "cash wdl", "cash withdrawal", "cash wd", "wdl")
     private val cardBillWords = listOf("credit card", "cc pay", "card payment", "sbicard", "sbi card", "cred club", "cred.club", "cred", "creditcard", "card bill")
@@ -103,8 +104,9 @@ object Categoriser {
 
     // ---- Reading the usual statement description layouts ----
 
-    private val upiRe = Regex("""(?i)^\s*UPI\s*/\s*(DR|CR)\s*/\s*\d*\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
+    private val upiRe = Regex("""(?i)(?:^|[\s\-])UPI\s*/\s*(DR|CR)\s*/\s*\d*\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
     private val mbRe = Regex("""(?i)^\s*MB\s*/\s*\d+\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
+    private val neftStarRe = Regex("""(?i)(?:NEFT|IMPS|RTGS)\s*\*\s*[A-Z]{4}0\w{6}\s*\*[^*]*\*\s*([^*/]+?)\s*(?:--|\*|/|$)""")
     private val neftRe = Regex("""(?i)^\s*(?:NEFT|IMPS|RTGS)[^-]*-[^-]*-\s*[A-Z]{4}0\w{6}\s*-\s*(.+?)\s*(?:--|/|$)""")
 
     /** Fixed, friendlier names for descriptions banks print in the same way every time. */
@@ -145,6 +147,11 @@ object Categoriser {
         return parts.all { seg.contains(it.take(5)) }
     }
 
+    private val companyWords = Regex("""(?i)\b(ltd|limited|pvt|private|bank|services|technolog\w*|corp\w*|mutual|fund|insurance|finance|payments?|pay|india|enterprises?|stores?|mart|traders?|solutions|systems|retail|foods?|hotels?|restaurant|pharmacy|hospital|school|college|gas|oil|electric\w*|telecom|airtel|jio|amazon|flipkart|swiggy|zomato|paytm|phonepe|google|irctc)\b""")
+
+    private fun looksLikePerson(name: String): Boolean =
+        name.count { it.isLetter() } >= 3 && name.none { it.isDigit() } && !companyWords.containsMatchIn(name)
+
     private fun upiName(desc: String): String? = upiRe.find(desc)?.groupValues?.get(2)?.trim()?.takeIf { it.any(Char::isLetter) }
 
     /** A word from the description that identifies a merchant, used to remember the user's choice. */
@@ -157,6 +164,7 @@ object Categoriser {
                 if (m.groupValues[2].contains("cc payment", ignoreCase = true)) "cc payment" else m.groupValues[3]
             }
             neftRe.containsMatchIn(d) -> neftRe.find(d)!!.groupValues[1]
+            neftStarRe.containsMatchIn(d) -> neftStarRe.find(d)!!.groupValues[1]
             else -> null
         }
         val cleaned = seg?.lowercase()
@@ -187,6 +195,10 @@ object Categoriser {
         neftRe.find(d)?.let { m ->
             val remark = m.groupValues[1].replace(Regex("""\b(?=\w*\d)\w{5,}\b"""), " ").replace(Regex("""\s+"""), " ").trim()
             if (remark.count { it.isLetter() } >= 3) return titleCase(remark).take(40)
+        }
+        neftStarRe.find(d)?.let { m ->
+            val who = m.groupValues[1].trim()
+            if (who.count { it.isLetter() } >= 3) return titleCase(who).take(40)
         }
         val segs = d.split('/', '|').map { it.trim() }
         if (segs.size >= 3) {
@@ -272,6 +284,16 @@ object Categoriser {
                 if (anyHas(norm, toks, k.words)) {
                     val c = catByName(categories, k.category, kind)
                     if (c != null) return Suggestion(EntryType.INCOME, c.id, null, true, "Looks like ${k.category.lowercase()}")
+                }
+            }
+            val up = upiRe.find(t.description)
+            if (up != null && up.groupValues[1].equals("CR", ignoreCase = true) && looksLikePerson(up.groupValues[2])) {
+                val c = catByName(categories, Seed.RECEIVED_FROM_OTHERS, kind)
+                if (c != null) {
+                    return Suggestion(
+                        EntryType.INCOME, c.id, null, true,
+                        "UPI received from ${titleCase(up.groupValues[2].trim())}", uncertain = holder == null
+                    )
                 }
             }
             val other = catByName(categories, "Other income", kind)

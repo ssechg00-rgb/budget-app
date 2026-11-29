@@ -4,6 +4,9 @@ import java.time.LocalDate
 
 /** Starting accounts and categories, created once on first launch. All can be renamed or hidden. */
 object Seed {
+    /** Money sent to you by another person (UPI, NEFT, IMPS). */
+    const val RECEIVED_FROM_OTHERS = "Received from others"
+
     fun accounts(today: LocalDate): List<Account> {
         val start = today.withDayOfMonth(1).toEpochDay()
         val items = listOf(
@@ -33,7 +36,7 @@ object Seed {
                 CategoryKind.INCOME, "Income",
                 listOf(
                     "Salary", "Borrowed", "Dividend", "Profit from demat", "Rental income", "Interest",
-                    "Arrears", "Allowances & claims", "Cashback & rewards", "Refund", "Gift received", "Other income"
+                    "Arrears", "Allowances & claims", "Cashback & rewards", "Refund", "Gift received", RECEIVED_FROM_OTHERS, "Other income"
                 )
             ),
             Triple(CategoryKind.EXPENSE, "Daily Living", listOf("Groceries", "Vegetables & fruits", "Milk", "Eating out", "Personal care")),
