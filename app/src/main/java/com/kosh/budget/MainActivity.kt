@@ -102,7 +102,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (started && !locked && AppLock.isActive(app, this)) {
+        if (started && !locked && lastStopAt != 0L && AppLock.isActive(app, this)) {
             val away = SystemClock.elapsedRealtime() - lastStopAt
             if (away >= app.settings.state.value.lockTimeoutSec * 1000L) locked = true
         }
