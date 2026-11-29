@@ -36,8 +36,9 @@ fun InsightsScreen(vm: MainViewModel) {
     val fmt: (Long) -> String = { Money.format(it, indian) }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val catMap = remember(categories) { categories.associateBy { it.id } }
-    val six = remember(month, entries, accMap) {
-        (5 downTo 0).map { Stats.compute(Stats.shift(month, -it), entries, accMap) }
+    val notCounted = remember(categories) { Stats.notCountedIds(categories) }
+    val six = remember(month, entries, accMap, categories) {
+        (5 downTo 0).map { Stats.compute(Stats.shift(month, -it), entries, accMap, categories) }
     }
     val current = six.last()
     val spentRows = remember(current, catMap) {
@@ -46,8 +47,9 @@ fun InsightsScreen(vm: MainViewModel) {
             .map { (group, list) -> group to list.sumOf { it.value } }
             .sortedByDescending { it.second }
     }
-    val incomeRows = remember(current, catMap) {
+    val incomeRows = remember(current, catMap, notCounted) {
         current.incomeByCategory
+            .filter { it.key !in notCounted }
             .map { (id, amount) -> (catMap[id]?.name ?: "Other") to amount }
             .sortedByDescending { it.second }
     }
@@ -74,7 +76,7 @@ fun InsightsScreen(vm: MainViewModel) {
             BreakdownCard(
                 title = "Income by source",
                 rows = incomeRows,
-                total = current.income,
+                total = current.earned,
                 color = p.income,
                 fmt = fmt,
                 empty = "No income entered for this month yet."
@@ -86,13 +88,13 @@ fun InsightsScreen(vm: MainViewModel) {
 @Composable
 private fun KeptCard(months: List<MonthStats>, goal: Int) {
     val p = LocalPalette.current
-    val maxTotal = (months.maxOfOrNull { maxOf(it.income, it.spent + it.invested) } ?: 0L).coerceAtLeast(1L)
+    val maxTotal = (months.maxOfOrNull { maxOf(it.income, it.spent + it.putAside) } ?: 0L).coerceAtLeast(1L)
     KCard {
         Text("How much of your income you kept", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Legend("Spent", p.spend)
-            Legend("Invested", p.invest)
+            Legend("Invested & insured", p.invest)
             Legend("Saved in bank", p.saved)
         }
         Spacer(Modifier.height(14.dp))
@@ -114,7 +116,7 @@ private fun KeptCard(months: List<MonthStats>, goal: Int) {
                         color = if (kept != null && kept >= goal) p.income else p.warn
                     )
                     Spacer(Modifier.height(4.dp))
-                    val total = maxOf(m.income, m.spent + m.invested)
+                    val total = maxOf(m.income, m.spent + m.putAside)
                     val frac = (total.toFloat() / maxTotal.toFloat()).coerceIn(0.03f, 1f)
                     Column(
                         Modifier
@@ -123,8 +125,8 @@ private fun KeptCard(months: List<MonthStats>, goal: Int) {
                             .clip(RoundedCornerShape(4.dp))
                             .background(p.line)
                     ) {
-                        val saved = (m.income - m.spent - m.invested).coerceAtLeast(0L)
-                        val parts = listOf(saved to p.saved, m.invested to p.invest, m.spent to p.spend)
+                        val saved = (m.income - m.spent - m.putAside).coerceAtLeast(0L)
+                        val parts = listOf(saved to p.saved, m.putAside to p.invest, m.spent to p.spend)
                             .filter { it.first > 0L }
                         parts.forEach { (v, c) ->
                             Box(Modifier.fillMaxWidth().weight(v.toFloat()).background(c))
@@ -137,7 +139,7 @@ private fun KeptCard(months: List<MonthStats>, goal: Int) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Each bar is that month's income. Kept = invested + saved in bank. Your goal is $goal%.",
+            "Each bar is that month's income. Kept = invested, insured and saved in bank. Your goal is $goal%.",
             fontSize = 12.sp, color = p.muted
         )
     }

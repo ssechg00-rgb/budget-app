@@ -7,11 +7,11 @@ internal object Resolve {
     private val creditHints = listOf(
         "/CR/", " CR ", "BY TRANSFER", "BY CLEARING", "DEPOSIT", "CREDIT INTEREST", "INT.PD", "INT PD",
         "INTEREST PAID", "SALARY", "REFUND", "REVERSAL", "CASHBACK", "DIVIDEND", "NEFT CR", "IMPS CR",
-        "PAYMENT RECEIVED", "RECEIVED FROM", "BY CASH"
+        "PAYMENT RECEIVED", "RECEIVED FROM", "BY CASH", "DEP TFR", "CEMTEX DEP", "ACHCR"
     )
     private val debitHints = listOf(
         "/DR/", " DR ", "TO TRANSFER", "ATM WDL", "ATM WD", "NWD", "CASH WDL", "WITHDRAWAL", "PURCHASE",
-        "POS ", "ACH D", " EMI", "DEBIT", "CHARGES", "SENT TO", "PAID TO"
+        "POS ", "ACH D", " EMI", "DEBIT", "CHARGES", "SENT TO", "PAID TO", "WDL TFR", "ACHDR"
     )
 
     /** True = debit, false = credit, null = no clue in the text. */

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.CategoryKind
+import com.kosh.budget.data.Seed
 import com.kosh.budget.ui.MainViewModel
 import com.kosh.budget.ui.components.KCard
 import com.kosh.budget.ui.components.Pill
@@ -144,6 +145,7 @@ fun CategoryDialog(
     }
     var newGroup by remember { mutableStateOf("") }
     var hiddenFlag by remember { mutableStateOf(category?.archived ?: false) }
+    var counts by remember { mutableStateOf(category == null || category.groupName == Seed.INCOME_GROUP) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -189,6 +191,18 @@ fun CategoryDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                if (isIncome) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Counts in Net Disposable Income", color = p.text)
+                            Text(
+                                "On for salary, dividends and cashback. Off for money from other people, refunds and transfers.",
+                                fontSize = 12.sp, color = p.faint
+                            )
+                        }
+                        Switch(checked = counts, onCheckedChange = { counts = it })
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Hide", modifier = Modifier.weight(1f), color = p.text)
                     Switch(checked = hiddenFlag, onCheckedChange = { hiddenFlag = it })
@@ -197,7 +211,11 @@ fun CategoryDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val finalGroup = if (!isIncome && newGroup.isNotBlank()) newGroup.trim() else group
+                val finalGroup = when {
+                    isIncome -> if (counts) Seed.INCOME_GROUP else Seed.OTHER_RECEIVED_GROUP
+                    newGroup.isNotBlank() -> newGroup.trim()
+                    else -> group
+                }
                 if (name.isNotBlank()) {
                     onSave(
                         Category(

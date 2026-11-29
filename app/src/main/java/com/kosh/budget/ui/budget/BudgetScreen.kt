@@ -36,7 +36,9 @@ fun BudgetScreen(vm: MainViewModel, monthKey: Int, onDone: () -> Unit) {
     val indian = settings.numberFormat == "indian"
     val fmt: (Long) -> String = { Money.format(it, indian) }
 
-    val expenseCats = categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived }
+    val outside = remember(categories) { Stats.outsideIds(categories) }
+    val setAside = remember(categories) { Stats.setAsideIds(categories) }
+    val expenseCats = categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived && it.id !in outside && it.id !in setAside }
     val texts = remember { mutableStateMapOf<Long, String>() }
     var loaded by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     var previous by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
@@ -45,8 +47,8 @@ fun BudgetScreen(vm: MainViewModel, monthKey: Int, onDone: () -> Unit) {
         previous = vm.budgetsFor(Stats.shift(monthKey, -1)).associate { it.categoryId to it.amount }
     }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
-    val averages = remember(entries, accMap, monthKey) {
-        val months = (1..3).map { Stats.compute(Stats.shift(monthKey, -it), entries, accMap) }
+    val averages = remember(entries, accMap, monthKey, categories) {
+        val months = (1..3).map { Stats.compute(Stats.shift(monthKey, -it), entries, accMap, categories) }
         val ids = months.flatMap { it.spentByCategory.keys }.toSet()
         ids.associateWith { id -> months.sumOf { it.spentByCategory[id] ?: 0L } / 3 }
     }

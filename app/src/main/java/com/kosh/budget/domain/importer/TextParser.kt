@@ -7,7 +7,7 @@ import kotlin.math.abs
 object TextParser {
     private val timeTok = Regex("""\b\d{1,2}:\d{2}(:\d{2})?(\s?[AaPp][Mm])?\b""")
     private val openingLine = Regex("""(?i)(opening balance|balance brought forward|brought forward|\bb/f\b)""")
-    private val footer = Regex("""(?i)\b(page\s+\d+|statement of|opening balance|closing balance|total|carried forward|computer generated|generated on|this is a|registered office|customer care)\b""")
+    private val footer = Regex("""(?i)\b(page\s*(?:no\.?)?\s*\d+|statement of|opening balance|closing balance|total|carried forward|computer generated|generated on|this is a|registered office|customer care)\b""")
     private val headerLine = Regex("""(?i)\bdate\b.*\b(balance|debit|credit|amount|withdrawal|deposit)\b""")
 
     private fun clean(s: String): String =
@@ -126,8 +126,133 @@ object TextParser {
         return Resolve.finish(raws, opening)
     }
 
+
+    // ---- Statements that centre each entry's text around its date line (SBI e-statement) ----
+
+    /** Header cells that wrap onto their own lines, e.g. "Ref No/ Cheque No". */
+    private val wrapNoise = Regex("""(?i)^(ref\.?\s*no\.?/?|cheque|chq\.?|no\.?|cheque\s*no\.?|ref\s*no\.?/?\s*cheque\s*no\.?|\(?\u20B9\)?\s*(debit|credit))$""")
+
+    /** Labels banks print on the first line of an entry. */
+    private val entryStart = Regex("""(?i)^(wdl\s+tfr|dep\s+tfr|cemtex\s+dep|debit\b|credit\b|to\s+transfer|by\s+transfer|atm\s+wdl|cash\s+(withdrawal|deposit)|clearing)""")
+
+    private val standaloneDash = Regex("""(?<!\S)-(?!\S)""")
+
+    private fun norm(lines: List<String>): List<String> =
+        lines.map { it.replace('\u00A0', ' ').replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }
+
+    private fun isDateRow(ln: String): Boolean {
+        val lead = DateParse.findLeading(ln) ?: return false
+        return Amounts.find(ln.substring(lead.second)).isNotEmpty()
+    }
+
+    /** True when text lines sit above the first date line of the table, i.e. the entry text is centred on its date. */
+    private fun looksCentered(lines: List<String>): Boolean {
+        var head = 0
+        var sawHeader = false
+        var rows = 0
+        for (ln in norm(lines)) {
+            if (wrapNoise.matches(ln)) continue
+            if (headerLine.containsMatchIn(ln)) {
+                if (rows == 0) {
+                    sawHeader = true
+                    head = 0
+                }
+                continue
+            }
+            if (openingLine.containsMatchIn(ln) || footer.containsMatchIn(ln)) continue
+            if (isDateRow(ln)) {
+                rows++
+                continue
+            }
+            if (rows == 0 && sawHeader) head++
+        }
+        return sawHeader && head >= 1 && rows >= 3
+    }
+
+    /**
+     * The lines between two date lines belong partly to the entry above (its lower half) and partly to the one
+     * below (its upper half). An entry's text is centred, so both halves are about as long; a label such as
+     * "WDL TFR" or "DEP TFR" marks exactly where the next entry begins. The empty "-" cells of the Debit and
+     * Credit columns also tell money in from money out, even for the first row, which has no balance to compare with.
+     */
+    private fun parseCentered(lines: List<String>, accountIsCard: Boolean): ParseResult {
+        var opening: Long? = null
+        val dates = ArrayList<LocalDate>()
+        val rests = ArrayList<String>()
+        val gaps = ArrayList<MutableList<String>>()
+        gaps.add(ArrayList())
+        for (ln in norm(lines)) {
+            if (wrapNoise.matches(ln)) continue
+            if (opening == null && openingLine.containsMatchIn(ln)) {
+                val a = Amounts.find(ln)
+                if (a.isNotEmpty()) opening = a.last().value
+                continue
+            }
+            if (headerLine.containsMatchIn(ln)) {
+                if (dates.isEmpty()) gaps[0].clear()
+                continue
+            }
+            if (footer.containsMatchIn(ln)) continue
+            if (isDateRow(ln)) {
+                val lead = DateParse.findLeading(ln)!!
+                var r = ln.substring(lead.second).trim()
+                val second = DateParse.findLeading(r)
+                if (second != null) r = r.substring(second.second).trim()
+                dates.add(lead.first)
+                rests.add(r)
+                gaps.add(ArrayList())
+            } else {
+                gaps.last().add(ln)
+            }
+        }
+        val n = dates.size
+        if (n == 0) return ParseResult.EMPTY
+
+        val heads = IntArray(n)
+        val tails = IntArray(n)
+        heads[0] = gaps[0].size
+        for (i in 0 until n) {
+            val g = gaps[i + 1]
+            if (i == n - 1) {
+                tails[i] = minOf(g.size, heads[i])
+                break
+            }
+            val k = g.indexOfFirst { entryStart.containsMatchIn(it) }
+            val t = if (k >= 0) k else minOf(heads[i], g.size)
+            tails[i] = t
+            heads[i + 1] = g.size - t
+        }
+
+        val raws = ArrayList<RawTxn>()
+        for (i in 0 until n) {
+            val rest = rests[i]
+            val b = build(dates[i], rest, accountIsCard) ?: continue
+            val amts = Amounts.find(rest)
+            var dashDir: Boolean? = null
+            if (amts.size == 2) {
+                val between = standaloneDash.findAll(rest.substring(amts[0].end, amts[1].start)).count()
+                var before = 0
+                for (tok in rest.substring(0, amts[0].start).trim().split(' ').asReversed()) {
+                    if (tok == "-") before++ else break
+                }
+                dashDir = when {
+                    between >= 1 -> true
+                    before >= 1 -> false
+                    else -> null
+                }
+            }
+            val mid = Amounts.strip(rest, amts).replace(standaloneDash, " ")
+            val head = gaps[i].takeLast(heads[i])
+            val tail = gaps[i + 1].take(tails[i])
+            val text = (head + mid + tail).joinToString(" ").replace(stampDate, " ")
+            raws.add(b.copy(debit = b.debit ?: dashDir, description = clean(text)))
+        }
+        return Resolve.finish(raws, opening)
+    }
+
     fun parse(lines: List<String>, accountIsCard: Boolean): ParseResult {
         if (lines.count { terminator.containsMatchIn(it.trim()) } >= 3) return parseTerminated(lines, accountIsCard)
+        if (looksCentered(lines)) return parseCentered(lines, accountIsCard)
         val raws = ArrayList<RawTxn>()
         var opening: Long? = null
         var pendingDate: LocalDate? = null

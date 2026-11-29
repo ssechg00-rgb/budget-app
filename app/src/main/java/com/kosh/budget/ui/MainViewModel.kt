@@ -11,6 +11,7 @@ import com.kosh.budget.data.AppSettings
 import com.kosh.budget.data.Budget
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.Entry
+import com.kosh.budget.data.Seed
 import com.kosh.budget.domain.Stats
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,10 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
             repo.seedIfEmpty()
             repo.ensureDefaults()
             val prefs = app.getSharedPreferences("kosh_migrations", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("groupsV1", false)) {
+                repo.arrangeGroups()
+                prefs.edit().putBoolean("groupsV1", true).apply()
+            }
             if (!prefs.getBoolean("salaryWeek", false)) {
                 if (app.settings.state.value.salaryNextMonth) repo.widenSalaryWindow()
                 prefs.edit().putBoolean("salaryWeek", true).apply()
@@ -153,6 +158,11 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
 
     suspend fun importJson(text: String) {
         val data = repo.importJson(text)
+        // A backup made before the income and insurance groups existed gets them now; a newer one keeps its own choices.
+        repo.ensureDefaults()
+        if (data.categories.none { it.groupName == Seed.OTHER_RECEIVED_GROUP || it.groupName == Seed.SET_ASIDE_GROUP }) {
+            repo.arrangeGroups()
+        }
         val restored = data.settings
         if (restored != null) {
             app.settings.update { cur ->

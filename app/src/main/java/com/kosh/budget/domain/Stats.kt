@@ -2,8 +2,11 @@ package com.kosh.budget.domain
 
 import com.kosh.budget.data.Account
 import com.kosh.budget.data.AccountType
+import com.kosh.budget.data.Category
+import com.kosh.budget.data.CategoryKind
 import com.kosh.budget.data.Entry
 import com.kosh.budget.data.EntryType
+import com.kosh.budget.data.Seed
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -13,6 +16,10 @@ import kotlin.math.roundToInt
 /** One month measured against that month's income. */
 data class MonthStats(
     val monthKey: Int,
+    /**
+     * Net Disposable Income: salary, dividends and cashback, plus what was spent on credit cards this month
+     * (income borrowed from next month), minus the card bills paid this month (last month's borrowing).
+     */
     val income: Long,
     val spent: Long,
     /** Money moved into investment accounts (PPF, RD, SIP...). */
@@ -20,10 +27,25 @@ data class MonthStats(
     /** Spending per day of the month, index 0 = 1st. */
     val dailySpend: List<Long>,
     val spentByCategory: Map<Long, Long>,
-    val incomeByCategory: Map<Long, Long>
+    /** Every income source, whether or not it counts towards [income]. */
+    val incomeByCategory: Map<Long, Long>,
+    /** Money received that is not income (from other people, own accounts, refunds...). Not part of [income]. */
+    val otherReceived: Long = 0L,
+    /** Salary, dividends and cashback alone, before any credit card borrowing. */
+    val earned: Long = income,
+    /** Spent on credit cards this month: treated as income borrowed from next month. */
+    val cardBorrowed: Long = 0L,
+    /** Paid to credit cards this month from bank, cash or wallet: repays last month's borrowing. */
+    val cardRepaid: Long = 0L,
+    /** Insurance premiums paid: set aside with the investments, not part of [spent]. */
+    val insured: Long = 0L,
+    val insuredByCategory: Map<Long, Long> = emptyMap()
 ) {
-    /** What is left of this month's income after spending and investing. */
-    val saved: Long get() = income - spent - invested
+    /** Invested plus insurance: money set aside rather than spent. */
+    val putAside: Long get() = invested + insured
+
+    /** What is left in the bank of this month's income after spending, investing and insurance. */
+    val saved: Long get() = income - spent - invested - insured
 
     /** Invested + saved in bank. */
     val kept: Long get() = income - spent
@@ -68,7 +90,33 @@ object Stats {
         return key
     }
 
-    fun compute(key: Int, entries: List<Entry>, accounts: Map<Long, Account>): MonthStats {
+    /**
+     * Categories kept out of income and spending: money received for an expenditure (not income) and what was
+     * spent from it. Their entries still change the account balances.
+     */
+    fun outsideIds(categories: List<Category>): Set<Long> =
+        categories.filter {
+            it.name.equals(Seed.RECEIVED_FOR_EXPENDITURE, ignoreCase = true) ||
+                it.name.equals(Seed.SPENT_FROM_RECEIVED, ignoreCase = true)
+        }.map { it.id }.toSet()
+
+    /** Expense categories set aside rather than spent (insurance premiums). */
+    fun setAsideIds(categories: List<Category>): Set<Long> =
+        categories.filter { it.kind == CategoryKind.EXPENSE && it.groupName == Seed.SET_ASIDE_GROUP }.map { it.id }.toSet()
+
+    /** Income sources that do not count towards Net Disposable Income (everything outside the "Income" group). */
+    fun notCountedIds(categories: List<Category>): Set<Long> =
+        categories.filter { it.kind == CategoryKind.INCOME && it.groupName != Seed.INCOME_GROUP }.map { it.id }.toSet()
+
+    fun compute(key: Int, entries: List<Entry>, accounts: Map<Long, Account>, categories: List<Category> = emptyList()): MonthStats {
+        val outside = outsideIds(categories)
+        val notCounted = notCountedIds(categories)
+        val setAside = setAsideIds(categories)
+        var insured = 0L
+        val insuredByCategory = HashMap<Long, Long>()
+        var other = 0L
+        var cardSpent = 0L
+        var cardPaid = 0L
         val ym = monthOf(key)
         val daily = LongArray(ym.lengthOfMonth())
         var income = 0L
@@ -78,19 +126,27 @@ object Stats {
         val incomeByCategory = HashMap<Long, Long>()
         for (e in entries) {
             if (e.monthKey != key) continue
+            val cid = e.categoryId
+            if (cid != null && cid in outside && e.type != EntryType.TRANSFER) continue
             when (e.type) {
                 EntryType.INCOME -> {
-                    income += e.amount
                     val c = e.categoryId
                     if (c != null) incomeByCategory[c] = (incomeByCategory[c] ?: 0L) + e.amount
+                    if (c != null && c in notCounted) other += e.amount else income += e.amount
                 }
                 EntryType.EXPENSE -> {
-                    spent += e.amount
+                    if (accounts[e.accountId]?.type == AccountType.CARD) cardSpent += e.amount
                     val c = e.categoryId
-                    if (c != null) spentByCategory[c] = (spentByCategory[c] ?: 0L) + e.amount
-                    val d = LocalDate.ofEpochDay(e.date)
-                    if (d.year == ym.year && d.monthValue == ym.monthValue) {
-                        daily[d.dayOfMonth - 1] += e.amount
+                    if (c != null && c in setAside) {
+                        insured += e.amount
+                        insuredByCategory[c] = (insuredByCategory[c] ?: 0L) + e.amount
+                    } else {
+                        spent += e.amount
+                        if (c != null) spentByCategory[c] = (spentByCategory[c] ?: 0L) + e.amount
+                        val d = LocalDate.ofEpochDay(e.date)
+                        if (d.year == ym.year && d.monthValue == ym.monthValue) {
+                            daily[d.dayOfMonth - 1] += e.amount
+                        }
                     }
                 }
                 EntryType.TRANSFER -> {
@@ -99,10 +155,14 @@ object Stats {
                     if (to != null && to.type == AccountType.INVEST && from?.type != AccountType.INVEST) {
                         invested += e.amount
                     }
+                    if (to != null && to.type == AccountType.CARD && isPool(from)) cardPaid += e.amount
                 }
             }
         }
-        return MonthStats(key, income, spent, invested, daily.toList(), spentByCategory, incomeByCategory)
+        return MonthStats(
+            key, income + cardSpent - cardPaid, spent, invested, daily.toList(), spentByCategory, incomeByCategory,
+            other, income, cardSpent, cardPaid, insured, insuredByCategory
+        )
     }
 
     /**

@@ -41,12 +41,20 @@ object HolderName {
     private val re = Regex("""(?im)(?:^|\s)((?:customer\s+|account\s+holder\s+)?name)\s*[:\-]?\s+([A-Za-z][A-Za-z.]*(?:\s[A-Za-z.]+){0,3}?)(?=\s{2,}|\s+(?:product|branch|ifsc|phone|mobile|address|customer|cust|account|a/c|pan|cif|email|joint|nominee|date|statement|code|id)\b|\s*$)""")
     private val notPerson = Regex("""(?i)(branch|product|bank|scheme|nominee|joint|company|merchant|payee|beneficiary)\s*$""")
 
+    /** A bare line such as "Mr. PADMA PARAG" near the top of a statement (SBI prints the name this way). */
+    private val titled = Regex("""(?m)^\s*(?:Mr|Mrs|Ms|Miss|Shri|Smt)\.?\s+([A-Z][A-Za-z.]*(?:\s[A-Z][A-Za-z.]*){0,3})\s*$""")
+
     fun find(text: String): String? {
         val head = text.take(2500)
         for (m in re.findAll(head)) {
             val before = head.substring(maxOf(0, m.range.first - 14), m.range.first + 1)
             if (notPerson.containsMatchIn(before.trimEnd())) continue
             val name = m.groupValues[2].trim()
+            if (name.count { it.isLetter() } >= 4) return name
+        }
+        val lead = head.lineSequence().take(14).joinToString("\n")
+        titled.find(lead)?.let { m ->
+            val name = m.groupValues[1].trim()
             if (name.count { it.isLetter() } >= 4) return name
         }
         return null

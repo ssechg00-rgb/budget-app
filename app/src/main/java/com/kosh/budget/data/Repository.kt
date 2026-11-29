@@ -24,15 +24,48 @@ class Repository(private val db: AppDatabase) {
     suspend fun ensureDefaults() {
         val cats = db.categoryDao().getAll()
         if (cats.isEmpty()) return
-        if (cats.any { it.name.equals(Seed.RECEIVED_FROM_OTHERS, ignoreCase = true) }) return
-        val old = cats.firstOrNull { it.name.equals(Seed.OLD_RECEIVED_FROM_OTHERS, ignoreCase = true) }
-        if (old != null) {
-            db.categoryDao().update(old.copy(name = Seed.RECEIVED_FROM_OTHERS))
-        } else {
+        fun has(name: String): Boolean = cats.any { it.name.equals(name, ignoreCase = true) }
+        if (!has(Seed.RECEIVED_FROM_OTHERS)) {
+            val old = cats.firstOrNull { it.name.equals(Seed.OLD_RECEIVED_FROM_OTHERS, ignoreCase = true) }
+            if (old != null) {
+                db.categoryDao().update(old.copy(name = Seed.RECEIVED_FROM_OTHERS))
+            } else {
+                val order = db.categoryDao().maxSortOrder() + 1
+                db.categoryDao().insert(
+                    Category(name = Seed.RECEIVED_FROM_OTHERS, kind = CategoryKind.INCOME, groupName = Seed.OTHER_RECEIVED_GROUP, sortOrder = order)
+                )
+            }
+        }
+        if (!has(Seed.RECEIVED_FOR_EXPENDITURE)) {
             val order = db.categoryDao().maxSortOrder() + 1
             db.categoryDao().insert(
-                Category(name = Seed.RECEIVED_FROM_OTHERS, kind = CategoryKind.INCOME, groupName = "Income", sortOrder = order)
+                Category(name = Seed.RECEIVED_FOR_EXPENDITURE, kind = CategoryKind.INCOME, groupName = Seed.OTHER_RECEIVED_GROUP, sortOrder = order)
             )
+        }
+        if (!has(Seed.SPENT_FROM_RECEIVED)) {
+            val order = db.categoryDao().maxSortOrder() + 1
+            db.categoryDao().insert(
+                Category(name = Seed.SPENT_FROM_RECEIVED, kind = CategoryKind.EXPENSE, groupName = "Miscellaneous", sortOrder = order)
+            )
+        }
+    }
+
+    /**
+     * Net Disposable Income is salary, dividends and cashback only, so every other income source moves into the
+     * "Other money received" group; insurance premiums move into "Investments & insurance", apart from spending.
+     * Run once; after that the user decides, per category, on the Categories screen.
+     */
+    suspend fun arrangeGroups() {
+        db.withTransaction {
+            for (c in db.categoryDao().getAll()) {
+                if (c.kind == CategoryKind.INCOME) {
+                    val counts = c.name.lowercase() in Seed.COUNTED_INCOME || c.name.contains("salary", ignoreCase = true)
+                    val want = if (counts) Seed.INCOME_GROUP else Seed.OTHER_RECEIVED_GROUP
+                    if (c.groupName != want) db.categoryDao().update(c.copy(groupName = want))
+                } else if (c.name.equals("Insurance premium", ignoreCase = true) && c.groupName != Seed.SET_ASIDE_GROUP) {
+                    db.categoryDao().update(c.copy(groupName = Seed.SET_ASIDE_GROUP))
+                }
+            }
         }
     }
 

@@ -42,7 +42,7 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
     val fmt: (Long) -> String = { Money.format(it, indian) }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val catMap = remember(categories) { categories.associateBy { it.id } }
-    val stats = remember(month, entries, accMap) { Stats.compute(month, entries, accMap) }
+    val stats = remember(month, entries, accMap, categories) { Stats.compute(month, entries, accMap, categories) }
     val q = query.trim().lowercase()
     val shown = remember(month, entries, filter, accMap, catMap, q) {
         // While searching, every month is searched; otherwise just the month on screen.

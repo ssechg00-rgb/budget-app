@@ -26,8 +26,8 @@ object Categoriser {
     private class Kw(val words: List<String>, val category: String)
 
     private val expenseKw = listOf(
-        Kw(listOf("instamart", "bigbasket", "blinkit", "zepto", "dmart", "d-mart", "reliance fresh", "more retail", "kirana", "grocer", "jiomart", "supermarket", "provision"), "Groceries"),
-        Kw(listOf("vegetable", "sabzi", "fruit", "mandi"), "Vegetables & fruits"),
+        Kw(listOf("instamart", "bigbasket", "blinkit", "zepto", "dmart", "d-mart", "reliance fresh", "more retail", "kirana", "grocer", "jiomart", "supermarket", "provision", "nutrikorner", "tatanutrik"), "Groceries"),
+        Kw(listOf("vegetable", "sabzi", "fruit", "mandi", "veg"), "Vegetables & fruits"),
         Kw(listOf("milk", "dairy", "amul", "mother dairy", "nandini", "dudh"), "Milk"),
         Kw(listOf("swiggy", "zomato", "restaurant", "cafe", "pizza", "domino", "mcdonald", "kfc", "burger", "dhaba", "bakery", "starbucks", "biryani", "eatery", "hotel", "sweets", "chai", "food"), "Eating out"),
         Kw(listOf("salon", "parlour", "parlor", "barber", "urban company", "spa"), "Personal care"),
@@ -38,17 +38,18 @@ object Categoriser {
         Kw(listOf("pharmacy", "medical", "medplus", "apollo pharmacy", "1mg", "netmeds", "pharmeasy", "chemist", "medicine", "drug"), "Medicines"),
         Kw(listOf("hospital", "clinic", "diagnostic", "pathlab", "path lab", "doctor", "dental", "thyrocare", "lal path", "labs"), "Doctor & tests"),
         Kw(listOf("gym", "cult.fit", "cultfit", "fitness", "yoga"), "Fitness"),
-        Kw(listOf("airtel", "jio", "vodafone", "bsnl", "recharge", "broadband", "fibernet", "prepaid", "postpaid"), "Mobile & internet"),
+        Kw(listOf("airtel", "jio", "vodafone", "bsnl", "recharge", "broadband", "fibernet", "prepaid", "postpaid", "rechar"), "Mobile & internet"),
         Kw(listOf("netflix", "hotstar", "prime video", "spotify", "youtube premium", "sonyliv", "sony liv", "zee5", "tata play", "tataplay", "dish tv", "d2h", "jiocinema", "disney"), "OTT & DTH"),
+        Kw(listOf("playstore", "google play"), "Other dues"),
         Kw(listOf("insurance", "pmjjby", "pmsby", "lic", "hdfc life", "sbi life", "icici pru", "star health", "premium"), "Insurance premium"),
         Kw(listOf("emi", "loan", "bajaj fin", "home loan", "nach debit"), "Loan repayment & EMI"),
         Kw(listOf("petrol", "fuel", "indian oil", "iocl", "bharat petroleum", "bpcl", "hpcl", "hp pay", "shell", "reliance petro", "pump", "fastag"), "Fuel"),
         Kw(listOf("uber", "ola", "rapido", "cab", "taxi", "auto"), "Auto & taxi"),
-        Kw(listOf("irctc", "indian ra", "redbus", "railway", "metro", "abhibus", "bus", "train", "ticket"), "Train & bus"),
+        Kw(listOf("irctc", "indian ra", ".ir@s", "redbus", "railway", "metro", "abhibus", "bus", "train", "ticket"), "Train & bus"),
         Kw(listOf("service centre", "service center", "garage", "tyre", "car wash", "puncture"), "Vehicle service"),
-        Kw(listOf("bookmyshow", "pvr", "inox", "cinema", "movie", "steam", "dream11"), "Entertainment"),
+        Kw(listOf("bookmyshow", "bigtree", "pvr", "inox", "cinema", "movie", "steam", "dream11"), "Entertainment"),
         Kw(listOf("donation", "temple", "charity", "ngo", "relief fund", "mandir"), "Gifts & donations"),
-        Kw(listOf("amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "shopping", "lifestyle", "pantaloons", "decathlon", "croma", "reliance digital", "mall"), "Shopping")
+        Kw(listOf("amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "shopping", "lifestyle", "pantaloons", "decathlon", "croma", "reliance digital", "mall", "uniqlo"), "Shopping")
     )
 
     private val incomeKw = listOf(
@@ -56,10 +57,10 @@ object Categoriser {
         Kw(listOf("bonus", "nfrbonus"), "Salary"),
         Kw(listOf("daarr", "nfrdaarr", "da arr", "arrear"), "Arrears"),
         Kw(listOf("subsidy"), "Other income"),
-        Kw(listOf("dividend", "div"), "Dividend"),
-        Kw(listOf("interest", "sbint", "int.pd", "int pd", "intpd", "int cr"), "Interest"),
+        Kw(listOf("dividend", "fnldiv", "intdiv", "findiv", "final div", "interim div", "div", "indigrid", "nexus select", "nexus sleect", "mindspace", "reit", "invit"), "Dividend"),
+        Kw(listOf("interest", "sbint", "int.pd", "int pd", "intpd", "int cr", "muthoot"), "Interest"),
         Kw(listOf("refund", "upi/ref", "reversal", "reversed"), "Refund"),
-        Kw(listOf("cashback", "cash back", "hback", "reward"), "Cashback & rewards"),
+        Kw(listOf("cashback", "cash back", "cashba", "hback", "reward", "canaracash"), "Cashback & rewards"),
         Kw(listOf("rent", "rental"), "Rental income"),
         Kw(listOf("allowance", "reimburse", "claim", "tada", "ltc", "ta bill"), "Allowances & claims"),
         Kw(listOf("gift"), "Gift received")
@@ -78,7 +79,7 @@ object Categoriser {
         listOf("recurring", "rd instal", "rd inst", "rd no", "rd a/c", "rd") to "recurring",
         listOf("fixed deposit", "term deposit", "td payin", "sweepin", "sweep in", "tdr", "fd", "fdr") to "fixed",
         listOf("bond", "sgb", "gold bond") to "bond",
-        listOf("sip", "mutual fund", "zerodha", "groww", "bse star", "iccl", "nse", "coin", "mf", "cdsl", "nsdl", "kfintech", "cams") to "demat"
+        listOf("sip", "indian clearing", "tp ach indian", "mutual fund", "zerodha", "groww", "bse star", "iccl", "nse", "coin", "mf", "cdsl", "nsdl", "kfintech", "cams") to "demat"
     )
     private val investMaturity = listOf("maturity", "matured", "redemption", "premature", "closure", "closed")
 
@@ -104,9 +105,9 @@ object Categoriser {
 
     // ---- Reading the usual statement description layouts ----
 
-    private val upiRe = Regex("""(?i)(?:^|[\s\-])UPI\s*/\s*(DR|CR)\s*/\s*\d*\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
+    private val upiRe = Regex("""(?i)(?:^|[\s\-])(?:UPI|PI|I)\s*/\s*(DR|CR)\s*/\s*[\d ]*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
     private val mbRe = Regex("""(?i)^\s*MB\s*/\s*\d+\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
-    private val neftStarRe = Regex("""(?i)(?:NEFT|IMPS|RTGS)\s*\*\s*[A-Z]{4}0\w{6}\s*\*[^*]*\*\s*([^*/]+?)\s*(?:--|\*|/|$)""")
+    private val neftStarRe = Regex("""(?i)(?:NEF\s?T|IMPS|RTGS)\s*\*\s*[A-Z]{4}[0O]\w{6}\s*\*[^*]*\*\s*([^*/]+?)\s*(?:--|\*|/|$)""")
     private val neftRe = Regex("""(?i)^\s*(?:NEFT|IMPS|RTGS)[^-]*-[^-]*-\s*[A-Z]{4}0\w{6}\s*-\s*(.+?)\s*(?:--|/|$)""")
 
     /** Fixed, friendlier names for descriptions banks print in the same way every time. */
@@ -126,6 +127,7 @@ object Categoriser {
         Regex("""(?i)life\s*insurance\s*corp|\blic\s*of\s*india""") to "LIC premium",
         Regex("""(?i)nfr\s*bonus""") to "Bonus",
         Regex("""(?i)nfr\s*daarr|\bda\s*arr""") to "DA arrears",
+        Regex("""(?i)tp\s*ach\s*indian""") to "Mutual fund SIP (auto-debit)",
         Regex("""(?i)cc\s*payment""") to "Credit card payment",
         Regex("""(?i)cred\s*club|cred\.club""") to "CRED card bill payment"
     )
@@ -137,6 +139,28 @@ object Categoriser {
 
     private fun squash(s: String): String = s.lowercase().filter { it.isLetter() }
 
+    /** SBI's own entry label ("WDL TFR", "DEP TFR") and the "AT 06550 DRM OFFICE(KATIHAR)" tail say nothing about what the money was for. */
+    private val bankLabelRe = Regex("""(?i)\b(?:wdl|dep)\s+tfr\b""")
+    private val branchTailRe = Regex("""(?i)\s+at\s+\d{4,}\b.*$""")
+
+    private fun clean(desc: String): String =
+        desc.replace(bankLabelRe, " ").replace(branchTailRe, " ").replace(Regex("""\s+"""), " ").trim()
+
+    /** SBI's "Transfer to Family or Friends" credit, which names the sender after "OF": "... 0030229030385 OF Ms. RENU KUMARI". */
+    private val familyRe = Regex("""(?i)transfer\s+to\s+family.*?\bOF\s+(?:(?:Mr|Mrs|Ms|Miss|Shri|Smt|Dr)\.?\s+)?([A-Za-z][A-Za-z .]{2,40}?)\s*$""")
+
+    private fun familySender(desc: String): String? = familyRe.find(clean(desc))?.groupValues?.get(1)?.trim()
+
+    /** An ACH credit from a company: "CEMTEX DEP ACHCr HDFC01442000011499 RHI MAGNESITA INDIA". */
+    private val achCrRe = Regex("""(?i)ACH\s*CR\s+\S*\d\S*\s+(.+)$""")
+
+    private fun achPayer(desc: String): String? =
+        achCrRe.find(clean(desc))?.groupValues?.get(1)
+            ?.replace(Regex("""(?i)\b(fnldiv|findiv|intdiv|fin|final|interim|div|dividend|limited|ltd)\b"""), " ")
+            ?.replace(Regex("""\b\d{3,}\b"""), " ")
+            ?.replace(Regex("""\s+"""), " ")?.trim()
+            ?.takeIf { it.count(Char::isLetter) >= 3 }
+
     /** True when a UPI payment is to or from the account holder's own name, so it is a move between own accounts. */
     private fun isSelfUpi(desc: String, holder: String?): Boolean {
         if (holder.isNullOrBlank()) return false
@@ -144,7 +168,12 @@ object Categoriser {
         val seg = squash(m.groupValues[2] + m.groupValues[4])
         val parts = holder.lowercase().split(Regex("""[^a-z]+""")).filter { it.length >= 3 }
         if (parts.isEmpty()) return false
-        return parts.all { seg.contains(it.take(5)) }
+        if (parts.all { seg.contains(it.take(5)) }) return true
+        // Banks cut the name short ("PADMA PA" for PADMA PARAG), so also accept the start of the full name, either way round.
+        val straight = parts.joinToString("")
+        val reversed = parts.reversed().joinToString("")
+        val head = squash(m.groupValues[2])
+        return head.length >= 6 && (straight.startsWith(head) || reversed.startsWith(head))
     }
 
     private val companyWords = Regex("""(?i)\b(ltd|limited|pvt|private|bank|services|technolog\w*|corp\w*|mutual|fund|insurance|finance|payments?|pay|india|enterprises?|stores?|mart|traders?|solutions|systems|retail|foods?|hotels?|restaurant|pharmacy|hospital|school|college|gas|oil|electric\w*|telecom|airtel|jio|amazon|flipkart|swiggy|zomato|paytm|phonepe|google|irctc)\b""")
@@ -152,19 +181,26 @@ object Categoriser {
     private fun looksLikePerson(name: String): Boolean =
         name.count { it.isLetter() } >= 3 && name.none { it.isDigit() } && !companyWords.containsMatchIn(name)
 
+    /** Drops an account number and the "AT <branch code> <branch>" tail that some banks add after a payee name. */
+    private fun tidyName(s: String): String =
+        s.replace(Regex("""(?i)\s+at\s+\d{4,}.*$"""), " ")
+            .replace(Regex("""\b\d{5,}\b"""), " ")
+            .replace(Regex("""\s+"""), " ").trim()
+
     private fun upiName(desc: String): String? = upiRe.find(desc)?.groupValues?.get(2)?.trim()?.takeIf { it.any(Char::isLetter) }
 
     /** A word from the description that identifies a merchant, used to remember the user's choice. */
     fun merchantKey(description: String): String {
-        val d = description.trim()
+        val d = clean(description)
         val seg: String? = when {
+            familySender(d) != null -> familySender(d)
             upiRe.containsMatchIn(d) -> upiName(d)
             mbRe.containsMatchIn(d) -> {
                 val m = mbRe.find(d)!!
                 if (m.groupValues[2].contains("cc payment", ignoreCase = true)) "cc payment" else m.groupValues[3]
             }
             neftRe.containsMatchIn(d) -> neftRe.find(d)!!.groupValues[1]
-            neftStarRe.containsMatchIn(d) -> neftStarRe.find(d)!!.groupValues[1]
+            neftStarRe.containsMatchIn(d) -> tidyName(neftStarRe.find(d)!!.groupValues[1])
             else -> null
         }
         val cleaned = seg?.lowercase()
@@ -176,14 +212,19 @@ object Categoriser {
         return toks.firstOrNull() ?: ""
     }
 
+    private val acronyms = setOf("rbl", "lic", "iocl", "irctc", "hdfc", "sbi", "icici", "irfc", "ireda", "ircon", "hul", "rhi", "cdsl", "nsdl", "upi", "emi", "nps", "ppf", "sip", "bse", "nse", "gst", "atm")
+
     private fun titleCase(s: String): String =
-        s.lowercase().split(' ').filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        s.lowercase().split(' ').filter { it.isNotEmpty() }
+            .joinToString(" ") { w -> if (w in acronyms) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
 
     /** A short readable name for a statement description, e.g. "UPI/DR/412/SWIGGY LTD/YESB" -> "Swiggy Ltd". */
     fun title(description: String): String {
-        val d = description.trim()
+        val d = clean(description)
         if (d.isEmpty()) return ""
         for ((re, name) in pretty) if (re.containsMatchIn(d)) return name
+        familySender(d)?.let { return ("From " + titleCase(it)).take(40) }
+        achPayer(d)?.let { return titleCase(it).take(40) }
         upiRe.find(d)?.let { m ->
             val name = m.groupValues[2].trim()
             if (name.any(Char::isLetter)) return titleCase(name.replace(Regex("""[\-_.@*]+"""), " ")).trim().take(40)
@@ -197,7 +238,7 @@ object Categoriser {
             if (remark.count { it.isLetter() } >= 3) return titleCase(remark).take(40)
         }
         neftStarRe.find(d)?.let { m ->
-            val who = m.groupValues[1].trim()
+            val who = tidyName(m.groupValues[1])
             if (who.count { it.isLetter() } >= 3) return titleCase(who).take(40)
         }
         val segs = d.split('/', '|').map { it.trim() }
@@ -225,7 +266,7 @@ object Categoriser {
         rules: Map<String, String>,
         holder: String? = null
     ): Suggestion {
-        val norm = t.description.lowercase()
+        val norm = clean(t.description).lowercase()
         val toks = tokens(norm)
         val debit = t.isDebit
         val kind = if (debit) CategoryKind.EXPENSE else CategoryKind.INCOME
@@ -250,7 +291,7 @@ object Categoriser {
 
         // 1b. A UPI payment to or from the account holder's own name is a move between own accounts.
         if (target.type != AccountType.INVEST && isSelfUpi(t.description, holder)) {
-            val code = upiRe.find(t.description)?.groupValues?.get(3)?.trim()?.lowercase().orEmpty()
+            val code = upiRe.find(t.description)?.groupValues?.get(3)?.replace(" ", "")?.lowercase().orEmpty()
             val part = bankByCode[code]
             val others = accounts.filter { !it.archived && it.type == AccountType.BANK && it.id != target.id }
             val named = part?.let { w -> others.firstOrNull { it.name.lowercase().contains(w) } }
@@ -286,7 +327,40 @@ object Categoriser {
                     if (c != null) return Suggestion(EntryType.INCOME, c.id, null, true, "Looks like ${k.category.lowercase()}")
                 }
             }
+            if (anyHas(norm, toks, listOf("achcr", "cemtex dep", "ach cr", "nach cr"))) {
+                val c = catByName(categories, "Dividend", kind)
+                if (c != null) {
+                    return Suggestion(EntryType.INCOME, c.id, null, true, "Credit from a company by ACH — usually a dividend, please check", uncertain = true)
+                }
+            }
+            val sender = familySender(t.description)
+            if (sender != null) {
+                val c = catByName(categories, Seed.RECEIVED_FROM_OTHERS, kind)
+                if (c != null) {
+                    return Suggestion(
+                        EntryType.INCOME, c.id, null, true,
+                        "Sent by ${titleCase(sender)} — not counted as income. If it was for an expense, choose \"${Seed.RECEIVED_FOR_EXPENDITURE}\""
+                    )
+                }
+            }
+            if (norm.contains("central deposit")) {
+                val c = catByName(categories, "Dividend", kind)
+                if (c != null) {
+                    return Suggestion(EntryType.INCOME, c.id, null, true, "Paid through CDSL — usually a dividend or interest on shares or bonds, please check", uncertain = true)
+                }
+            }
             val up = upiRe.find(t.description)
+            if (up != null && up.groupValues[1].equals("CR", ignoreCase = true)) {
+                // Money back from a shop or service you normally pay is almost always a refund.
+                val who = (up.groupValues[2] + " " + up.groupValues[4]).lowercase()
+                val whoToks = tokens(who)
+                if (expenseKw.any { k -> anyHas(who, whoToks, k.words) }) {
+                    val c = catByName(categories, "Refund", kind)
+                    if (c != null) {
+                        return Suggestion(EntryType.INCOME, c.id, null, true, "Money back from ${titleCase(up.groupValues[2].trim())} — looks like a refund", uncertain = true)
+                    }
+                }
+            }
             if (up != null && up.groupValues[1].equals("CR", ignoreCase = true) && looksLikePerson(up.groupValues[2])) {
                 val c = catByName(categories, Seed.RECEIVED_FROM_OTHERS, kind)
                 if (c != null) {
@@ -340,6 +414,9 @@ object Categoriser {
             }
         }
         val other = catByName(categories, "Other expenses", kind)
+        if (norm.contains("achdr") || norm.contains("ach dr")) {
+            return Suggestion(EntryType.EXPENSE, other?.id, null, true, "Auto-debit (mandate) — please choose what it was for", uncertain = true)
+        }
         val payee = upiName(t.description)
         if (payee != null) {
             return Suggestion(EntryType.EXPENSE, other?.id, null, true, "UPI payment to ${titleCase(payee)} — please choose what it was for", uncertain = true)

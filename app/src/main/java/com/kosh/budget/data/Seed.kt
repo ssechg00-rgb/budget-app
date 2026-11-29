@@ -9,6 +9,28 @@ object Seed {
     /** The name this category had in v0.2.6. */
     const val OLD_RECEIVED_FROM_OTHERS = "Received from others"
 
+    /**
+     * Money someone sent you to spend on something, so it is not your income. It still adds to the account balance,
+     * but it stays out of Net Disposable Income. Its spending partner below stays out of Total Expenditure.
+     */
+    const val RECEIVED_FOR_EXPENDITURE = "Received for expenditure"
+
+    /** Income sources in this group make up Net Disposable Income: salary, dividends and cashback. */
+    const val INCOME_GROUP = "Income"
+
+    /** Money received that is not income: from other people, your own accounts, refunds, interest and the like. */
+    const val OTHER_RECEIVED_GROUP = "Other money received"
+
+    /**
+     * Expense categories in this group are money set aside rather than spent: insurance premiums. They are shown
+     * with the investments, apart from Total Expenditure, so that what is left in the bank is clear.
+     */
+    const val SET_ASIDE_GROUP = "Investments & insurance"
+
+    /** Income sources that count towards Net Disposable Income from the start. */
+    val COUNTED_INCOME = setOf("salary", "arrears", "allowances & claims", "dividend", "cashback & rewards")
+    const val SPENT_FROM_RECEIVED = "Spent from money received"
+
     fun accounts(today: LocalDate): List<Account> {
         val start = today.withDayOfMonth(1).toEpochDay()
         val items = listOf(
@@ -34,19 +56,21 @@ object Seed {
 
     fun categories(): List<Category> {
         val groups = listOf(
+            Triple(CategoryKind.INCOME, INCOME_GROUP, listOf("Salary", "Arrears", "Allowances & claims", "Dividend", "Cashback & rewards")),
             Triple(
-                CategoryKind.INCOME, "Income",
+                CategoryKind.INCOME, OTHER_RECEIVED_GROUP,
                 listOf(
-                    "Salary", "Borrowed", "Dividend", "Profit from demat", "Rental income", "Interest",
-                    "Arrears", "Allowances & claims", "Cashback & rewards", "Refund", "Gift received", RECEIVED_FROM_OTHERS, "Other income"
+                    "Interest", "Profit from demat", "Rental income", "Refund", "Gift received", "Borrowed",
+                    RECEIVED_FROM_OTHERS, RECEIVED_FOR_EXPENDITURE, "Other income"
                 )
             ),
             Triple(CategoryKind.EXPENSE, "Daily Living", listOf("Groceries", "Vegetables & fruits", "Milk", "Eating out", "Personal care")),
             Triple(CategoryKind.EXPENSE, "Home", listOf("Electricity", "Cooking gas", "Maid", "Repairs & upkeep", "Household items")),
             Triple(CategoryKind.EXPENSE, "Health Care", listOf("Medicines", "Doctor & tests", "Fitness")),
-            Triple(CategoryKind.EXPENSE, "Dues & Subscriptions", listOf("Mobile & internet", "OTT & DTH", "Insurance premium", "Loan repayment & EMI", "Other dues")),
+            Triple(CategoryKind.EXPENSE, "Dues & Subscriptions", listOf("Mobile & internet", "OTT & DTH", "Loan repayment & EMI", "Other dues")),
+            Triple(CategoryKind.EXPENSE, SET_ASIDE_GROUP, listOf("Insurance premium")),
             Triple(CategoryKind.EXPENSE, "Transportation", listOf("Fuel", "Auto & taxi", "Train & bus", "Vehicle service")),
-            Triple(CategoryKind.EXPENSE, "Miscellaneous", listOf("Shopping", "Gifts & donations", "Entertainment", "Other expenses"))
+            Triple(CategoryKind.EXPENSE, "Miscellaneous", listOf("Shopping", "Gifts & donations", "Entertainment", SPENT_FROM_RECEIVED, "Other expenses"))
         )
         val list = ArrayList<Category>()
         var order = 0

@@ -64,6 +64,7 @@ fun HomeScreen(
     var sortBySpent by rememberSaveable { mutableStateOf(false) }
     var compact by rememberSaveable { mutableStateOf(false) }
     var incomeOpen by rememberSaveable { mutableStateOf(true) }
+    var otherOpen by rememberSaveable { mutableStateOf(true) }
     var balanceOpen by rememberSaveable { mutableStateOf(true) }
     var spendOpen by rememberSaveable { mutableStateOf(true) }
     var monthMenu by remember { mutableStateOf(false) }
@@ -74,9 +75,14 @@ fun HomeScreen(
     val scoped = remember(entries, accFilter) {
         if (accFilter < 0L) entries else entries.filter { it.accountId == accFilter || it.toAccountId == accFilter }
     }
-    val stats = remember(month, scoped, accMap) { Stats.compute(month, scoped, accMap) }
+    val outside = remember(categories) { Stats.outsideIds(categories) }
+    val notCounted = remember(categories) { Stats.notCountedIds(categories) }
+    val stats = remember(month, scoped, accMap, categories) { Stats.compute(month, scoped, accMap, categories) }
     val planned = remember(month, budgets) { budgets.filter { it.monthKey == month }.associate { it.categoryId to it.amount } }
-    val expenseCats = remember(categories) { categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived } }
+    val setAside = remember(categories) { Stats.setAsideIds(categories) }
+    val expenseCats = remember(categories, setAside) {
+        categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived && it.id !in setAside }
+    }
     val totalBudget = remember(planned, expenseCats) { expenseCats.sumOf { planned[it.id] ?: 0L } }
     val incomeCats = remember(categories) { categories.filter { it.kind == CategoryKind.INCOME } }
 
@@ -85,9 +91,9 @@ fun HomeScreen(
         if (accFilter >= 0L) Stats.ownTransfersIn(month, entries, accMap, accFilter) else emptyList()
     }
     val ownIn = ownList.sumOf { it.amount }
-    val income = stats.income + ownIn
+    val income = stats.income
     val spent = stats.spent
-    val saved = income - spent - stats.invested
+    val saved = income - spent - stats.invested - stats.insured
     val kept = income - spent
     val remaining = if (totalBudget > 0L) totalBudget - spent else income - spent
     val keptPct = if (income > 0L) ((kept * 100.0) / income).roundToInt() else null
@@ -179,7 +185,7 @@ fun HomeScreen(
                     TileRow("Net Disposable Income", fmt(income), "Provisional balance", fmt(kept), rightColor = if (kept < 0L) p.danger else Color.Unspecified)
                     TileRow("Total Expenditure", fmt(spent), "Total budgeted", fmt(totalBudget))
                     TileRow(
-                        "Invested", fmt(stats.invested),
+                        "Invested & insured", fmt(stats.putAside),
                         "Saved + invested", if (keptPct != null) "$keptPct% · goal $goal%" else "—",
                         rightColor = if (keptPct == null) Color.Unspecified else if (keptPct >= goal) p.income else p.warn
                     )
@@ -233,6 +239,17 @@ fun HomeScreen(
                                 Text(fmt(bal), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (bal < 0L) p.danger else p.text)
                             }
                         }
+                        val today = LocalDate.now().toEpochDay()
+                        val lastDay = minOf(today, Stats.monthOf(month).atEndOfMonth().toEpochDay())
+                        if (lastDay >= firstDay) {
+                            val nowTotal = onFirst.sumOf { (a, _) -> Stats.balanceAt(a, entries, lastDay) }
+                            val change = nowTotal - onFirst.sumOf { it.second }
+                            InfoRow(if (lastDay >= today) "Balance now" else "Balance at month end", fmt(nowTotal), p.text)
+                            InfoRow(
+                                "Change this month", (if (change > 0L) "+" else "") + fmt(change),
+                                if (change < 0L) p.danger else p.income
+                            )
+                        }
                         Text(
                             "Money in your accounts at the start of the month. It is not part of Net Disposable Income.",
                             fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -244,20 +261,21 @@ fun HomeScreen(
                 }
             }
 
-            // Money received: salary of the last week of last month, then everything from other sources
+            // Net Disposable Income: salary and pay, dividends and cashback, and the credit card adjustment
             item {
                 SectionCard(
                     title = "Net Disposable Income", amount = fmt(income), amountColor = p.income, open = incomeOpen,
                     onToggle = { incomeOpen = !incomeOpen }, onAdd = { onAdd(EntryType.INCOME, 0L) }
                 ) {
-                    val rows = incomeCats.filter { (stats.incomeByCategory[it.id] ?: 0L) > 0L }
+                    val rows = incomeCats.filter { it.id !in notCounted && (stats.incomeByCategory[it.id] ?: 0L) > 0L }
                         .sortedByDescending { stats.incomeByCategory[it.id] ?: 0L }
                     val payNames = setOf("arrears", "allowances & claims")
                     val pay = rows.filter { it.name.contains("salary", ignoreCase = true) || it.name.lowercase() in payNames }
                     val other = rows.filterNot { it in pay }
-                    if (rows.isEmpty() && ownIn == 0L) {
+                    val cardNet = stats.cardBorrowed - stats.cardRepaid
+                    if (rows.isEmpty() && stats.cardBorrowed == 0L && stats.cardRepaid == 0L) {
                         Text(
-                            "No income received in this month yet. Tap + to add salary or any other money received.",
+                            "No salary, dividend or cashback received in this month yet. Tap + to add one.",
                             fontSize = 13.sp, color = p.faint, modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -265,10 +283,67 @@ fun HomeScreen(
                         IncomeHeader("Salary & pay", fmt(pay.sumOf { stats.incomeByCategory[it.id] ?: 0L }))
                         for (c in pay) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
                     }
-                    if (other.isNotEmpty() || ownIn > 0L) {
-                        IncomeHeader("Other sources", fmt(other.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn))
+                    if (other.isNotEmpty()) {
+                        IncomeHeader("Dividends & cashback", fmt(other.sumOf { stats.incomeByCategory[it.id] ?: 0L }))
                         for (c in other) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
+                    }
+                    if (stats.cardBorrowed > 0L || stats.cardRepaid > 0L) {
+                        IncomeHeader("Credit cards", fmt(cardNet))
+                        if (stats.cardBorrowed > 0L) InfoRow("Spent on cards (borrowed from next month)", "+" + fmt(stats.cardBorrowed), p.income)
+                        if (stats.cardRepaid > 0L) InfoRow("Card bills paid (last month's borrowing)", "-" + fmt(stats.cardRepaid), p.danger)
+                        Text(
+                            "Card spending counts as income borrowed from next month, and the bill you pay is taken off, so Saving shows what you really kept.",
+                            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Money received that is not income: from other people, your own accounts, refunds, interest
+            item {
+                val otherRows = incomeCats.filter { it.id in notCounted && (stats.incomeByCategory[it.id] ?: 0L) > 0L }
+                    .sortedByDescending { stats.incomeByCategory[it.id] ?: 0L }
+                val otherTotal = otherRows.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn
+                if (otherTotal > 0L) {
+                    SectionCard(
+                        title = "Other money received", amount = fmt(otherTotal), amountColor = p.text, open = otherOpen,
+                        onToggle = { otherOpen = !otherOpen }, onAdd = null
+                    ) {
+                        for (c in otherRows) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
                         if (ownIn > 0L) IncomeRow("From my own accounts", fmt(ownIn)) { onOpenDetail("own", accFilter.toString()) }
+                        Text(
+                            "Not part of Net Disposable Income: money from other people, your own accounts, refunds and interest.",
+                            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Money received for an expenditure: not income, and what was spent from it is not spending
+            item {
+                val held = remember(month, scoped, outside) {
+                    var received = 0L
+                    var paid = 0L
+                    for (e in scoped) {
+                        val cid = e.categoryId
+                        if (e.monthKey != month || cid == null || cid !in outside) continue
+                        if (e.type == EntryType.INCOME) received += e.amount
+                        if (e.type == EntryType.EXPENSE) paid += e.amount
+                    }
+                    Pair(received, paid)
+                }
+                if (held.first > 0L || held.second > 0L) {
+                    SectionCard(
+                        title = "Received for expenditure (left)", amount = fmt(held.first - held.second), amountColor = p.text,
+                        open = true, onToggle = null, onAdd = null
+                    ) {
+                        InfoRow("Money received", fmt(held.first), p.text)
+                        InfoRow("Spent from it", fmt(held.second), p.text)
+                        Text(
+                            "Not counted in Net Disposable Income or in Total Expenditure. It does change your account balances.",
+                            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
             }
@@ -314,7 +389,7 @@ fun HomeScreen(
                 }
             }
 
-            // Saved and invested
+            // Where the income went: spending, investments and insurance apart, and what is left in the bank
             item {
                 val investedBy = remember(scoped, month, accMap) {
                     val m = LinkedHashMap<Long, Long>()
@@ -327,19 +402,36 @@ fun HomeScreen(
                     }
                     m
                 }
+                val insuredRows = categories.filter { (stats.insuredByCategory[it.id] ?: 0L) > 0L }
                 SectionCard(
-                    title = "Savings & investments", amount = fmt(kept), amountColor = p.text, open = true,
+                    title = "Saved in bank this month", amount = fmt(saved),
+                    amountColor = if (saved < 0L) p.danger else p.income, open = true,
                     onToggle = null, onAdd = null
                 ) {
-                    InfoRow("Saved in bank", fmt(saved), if (saved < 0L) p.danger else p.income)
-                    InfoRow("Invested", fmt(stats.invested), p.invest)
+                    InfoRow("Net Disposable Income", fmt(income), p.text)
+                    InfoRow("Spent", "-" + fmt(spent), p.text)
+                    InfoRow("Invested (mutual funds, demat, RD, PPF, NPS...)", "-" + fmt(stats.invested), p.invest)
                     for ((id, amt) in investedBy) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                             Text("• " + (accMap[id]?.name ?: "Investment"), fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
                             Text(fmt(amt), fontSize = 13.sp, color = p.muted)
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    InfoRow("Insurance", "-" + fmt(stats.insured), p.invest)
+                    for (c in insuredRows) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onOpenDetail("cat", c.id.toString()) }
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            Text("• " + c.name, fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
+                            Text(fmt(stats.insuredByCategory[c.id] ?: 0L), fontSize = 13.sp, color = p.muted)
+                        }
+                    }
+                    Text(
+                        "What is left of Net Disposable Income after spending, investing and insurance.",
+                        fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
