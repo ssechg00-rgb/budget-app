@@ -92,8 +92,13 @@ object Categoriser {
 
     private fun tokens(norm: String): Set<String> = norm.split(Regex("""[^a-z0-9]+""")).filter { it.isNotEmpty() }.toSet()
 
-    private fun has(norm: String, toks: Set<String>, word: String): Boolean =
-        if (word.contains(' ') || word.contains('.') || word.contains('-') || word.length >= 6) norm.contains(word) else word in toks
+    private fun has(norm: String, toks: Set<String>, word: String): Boolean = when {
+        word.contains(' ') || word.length >= 6 ->
+            // Statements wrap text at odd places ("TP ACH IND IANE"), so phrases and long words also match with the spaces taken out.
+            norm.contains(word) || norm.replace(" ", "").contains(word.replace(" ", ""))
+        word.contains('.') || word.contains('-') -> norm.contains(word)
+        else -> word in toks
+    }
 
     private fun anyHas(norm: String, toks: Set<String>, words: List<String>): Boolean = words.any { has(norm, toks, it) }
 
@@ -256,6 +261,20 @@ object Categoriser {
         val kept = words.filterNot { w -> w.any(Char::isDigit) && w.length >= 4 }.dropWhile { it.lowercase() in lead }.take(5)
         val out = titleCase(kept.joinToString(" ")).trim()
         return (if (out.isEmpty()) d else out).take(40)
+    }
+
+    /**
+     * When one of the user's remembered choices names an income source (money in) or an expense (money out),
+     * the direction it implies: true = money out. Null when no rule applies or the rule is a transfer.
+     */
+    fun ruleDirection(t: ParsedTxn, rules: Map<String, String>, categories: List<Category>): Boolean? {
+        val norm = clean(t.description).lowercase()
+        val rule = rules.entries.filter { it.key.length >= 4 && norm.contains(it.key) }.maxByOrNull { it.key.length } ?: return null
+        val v = rule.value
+        if (!v.startsWith("c:")) return null
+        val id = v.substring(2).toLongOrNull() ?: return null
+        val c = categories.firstOrNull { it.id == id } ?: return null
+        return c.kind == CategoryKind.EXPENSE
     }
 
     fun suggest(

@@ -23,9 +23,13 @@ object Dedupe {
                 }
             }
         }
-        return txns.map { t ->
+        val first = txns.map { t ->
             val key = "${t.date.toEpochDay()}|${t.amount}|${if (t.isDebit) "out" else "in"}"
             pool[key]?.removeFirstOrNull()
+        }
+        // An entry saved earlier the wrong way round (money in read as money out) is still the same transaction.
+        return txns.mapIndexed { i, t ->
+            first[i] ?: pool["${t.date.toEpochDay()}|${t.amount}|${if (t.isDebit) "in" else "out"}"]?.removeFirstOrNull()
         }
     }
 }

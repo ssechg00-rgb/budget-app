@@ -6,7 +6,7 @@ import kotlin.math.abs
 /** Reads transactions out of statement text lines (from a PDF, or a CSV/Excel file without a clear header). */
 object TextParser {
     private val timeTok = Regex("""\b\d{1,2}:\d{2}(:\d{2})?(\s?[AaPp][Mm])?\b""")
-    private val openingLine = Regex("""(?i)(opening balance|balance brought forward|brought forward|\bb/f\b)""")
+    private val openingLine = Regex("""(?i)(opening balance|balance brought forward|brought forward|\bb/f\b|balance as on|balance as of)""")
     private val footer = Regex("""(?i)\b(page\s*(?:no\.?)?\s*\d+|statement of|opening balance|closing balance|total|carried forward|computer generated|generated on|this is a|registered office|customer care)\b""")
     private val headerLine = Regex("""(?i)\bdate\b.*\b(balance|debit|credit|amount|withdrawal|deposit)\b""")
 
@@ -98,7 +98,7 @@ object TextParser {
                 before.clear()
                 continue
             }
-            if (opening == null && openingLine.containsMatchIn(ln)) {
+            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
                 val a = Amounts.find(ln)
                 if (a.isNotEmpty()) opening = a.last().value
                 continue
@@ -183,7 +183,7 @@ object TextParser {
         gaps.add(ArrayList())
         for (ln in norm(lines)) {
             if (wrapNoise.matches(ln)) continue
-            if (opening == null && openingLine.containsMatchIn(ln)) {
+            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
                 val a = Amounts.find(ln)
                 if (a.isNotEmpty()) opening = a.last().value
                 continue
@@ -263,7 +263,7 @@ object TextParser {
             val ln = line.replace(' ', ' ').replace(Regex("""\s+"""), " ").trim()
             if (ln.isEmpty()) continue
 
-            if (opening == null && openingLine.containsMatchIn(ln)) {
+            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
                 val a = Amounts.find(ln)
                 if (a.isNotEmpty()) opening = a.last().value
                 continue

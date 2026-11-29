@@ -193,7 +193,7 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                                 if (n == 0) "No entries need re-filing." else "$n entries will be replaced by this statement's version.",
                                 Toast.LENGTH_SHORT
                             ).show()
-                        }) { Text("Re-file entries left in Other income or Other expenses", color = p.accent, fontSize = 13.sp) }
+                        }) { Text("Fix earlier entries: wrong way round, or left in Other income / Other expenses", color = p.accent, fontSize = 13.sp) }
                     }
                     Spacer(Modifier.height(10.dp))
                     SectionLabel("Statement is for")

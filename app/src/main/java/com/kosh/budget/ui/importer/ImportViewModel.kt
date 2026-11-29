@@ -205,7 +205,12 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     private fun reparse() {
         val x = extracted ?: return
         val target = targetAccount() ?: return
-        val res = Importer.interpret(x, target.type == AccountType.CARD)
+        val raw = Importer.interpret(x, target.type == AccountType.CARD)
+        val res = raw.copy(txns = raw.txns.map { t ->
+            if (t.byBalance) return@map t
+            val want = Categoriser.ruleDirection(t, rules, categoryList)
+            if (want != null && want != t.isDebit) t.copy(isDebit = want, uncertain = false) else t
+        })
         val dup = Dedupe.match(existing, target.id, res.txns)
         _rows.value = res.txns.mapIndexed { i, t -> makeRow(i, t, target, dup[i]) }
         _result.value = res
@@ -256,7 +261,10 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                     !it.archived && it.kind == catKind &&
                         it.name.equals(if (kind == EntryType.INCOME) "Other income" else "Other expenses", ignoreCase = true)
                 }
-                row.copy(kind = kind, categoryId = other?.id, counterAccountId = null, edited = true)
+                // Income is money in and an expense is money out, so the row's direction follows the choice.
+                val wantDebit = kind == EntryType.EXPENSE
+                val t = if (row.txn.isDebit != wantDebit) row.txn.copy(isDebit = wantDebit, uncertain = false) else row.txn
+                row.copy(txn = t, kind = kind, categoryId = other?.id, counterAccountId = null, edited = true)
             }
         }
     }
@@ -278,8 +286,8 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     }
 
     /**
-     * Rows already in Kosh whose entry is still under a catch-all category ("Other income", "Other expenses")
-     * are replaced by this statement's row when it files them better. Entries you categorised yourself stay as they are.
+     * Rows already in Kosh whose entry is still under a catch-all category ("Other income", "Other expenses"),
+     * or was saved the wrong way round (money in as money out), are replaced by this statement's row. Entries you categorised yourself stay as they are.
      * Returns how many rows were switched to replace.
      */
     fun replaceCatchAll(): Int {
@@ -289,11 +297,18 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
             val n = if (categoryId == null) null else names[categoryId]
             return n == "Other income" || n == "Other expenses"
         }
+        val targetId = _target.value
+        fun wasOut(e: Entry): Boolean = when (e.type) {
+            EntryType.INCOME -> false
+            EntryType.EXPENSE -> true
+            else -> e.accountId == targetId
+        }
         var count = 0
         _rows.value = _rows.value.map { r ->
             val dup = r.duplicateOf
             val old = if (dup == null) null else byId[dup]
-            if (old != null && !r.replace && generic(old.categoryId) && !generic(r.categoryId)) {
+            val turned = old != null && wasOut(old) != r.txn.isDebit
+            if (old != null && !r.replace && (turned || (generic(old.categoryId) && !generic(r.categoryId)))) {
                 count++
                 r.copy(replace = true, include = true)
             } else {

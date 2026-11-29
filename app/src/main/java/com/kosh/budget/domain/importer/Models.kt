@@ -12,7 +12,9 @@ data class ParsedTxn(
     /** Running balance after this transaction, when the statement has one. */
     val balance: Long? = null,
     /** True when the direction (money in / out) was a guess the user should check. */
-    val uncertain: Boolean = false
+    val uncertain: Boolean = false,
+    /** True when the running balance proved the direction, so nothing should override it. */
+    val byBalance: Boolean = false
 )
 
 data class ParseResult(

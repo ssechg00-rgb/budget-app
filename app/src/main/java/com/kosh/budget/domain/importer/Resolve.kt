@@ -54,6 +54,7 @@ internal object Resolve {
         var ok = 0
         val dirs = arrayOfNulls<Boolean>(n)
         val uncertain = BooleanArray(n)
+        val proven = BooleanArray(n)
         for (i in 0 until n) {
             val r = raws[i]
             val bal = r.balance
@@ -69,11 +70,21 @@ internal object Resolve {
                     val diff = bal - pred
                     if (abs(diff) == r.amount && diff != 0L) {
                         chain = diff < 0
+                        proven[i] = true
                         ok++
                     }
                 }
             }
             dirs[i] = chain ?: r.debit
+            if (chain == null && r.debit != null) {
+                // Nothing proves the column guess (e.g. the first row with no opening balance printed).
+                // When the bank's own words clearly say the other way, follow the words and ask the user to check.
+                val h = hint(r.description)
+                if (h != null && h != r.debit) {
+                    dirs[i] = h
+                    uncertain[i] = true
+                }
+            }
             if (dirs[i] == null) {
                 val h = hint(r.description)
                 if (h != null) {
@@ -99,7 +110,7 @@ internal object Resolve {
         }
 
         val txns = raws.mapIndexed { i, r ->
-            ParsedTxn(r.date, r.amount, dirs[i] ?: true, r.description, r.balance, uncertain[i])
+            ParsedTxn(r.date, r.amount, dirs[i] ?: true, r.description, r.balance, uncertain[i], proven[i])
         }
         val warnings = ArrayList<String>()
         val guessed = uncertain.count { it }
