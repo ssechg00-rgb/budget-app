@@ -21,12 +21,10 @@ import com.kosh.budget.domain.Money
 import com.kosh.budget.domain.Stats
 import com.kosh.budget.ui.MainViewModel
 import com.kosh.budget.ui.components.DatePickerHost
-import com.kosh.budget.ui.components.DayBars
 import com.kosh.budget.ui.components.KCard
 import com.kosh.budget.ui.components.Pill
 import com.kosh.budget.ui.components.ScreenHeader
 import com.kosh.budget.ui.components.SectionLabel
-import com.kosh.budget.ui.components.SplitBar
 import com.kosh.budget.ui.components.dayLabel
 import com.kosh.budget.ui.theme.LocalPalette
 import java.time.LocalDate
@@ -43,17 +41,32 @@ fun BalancesScreen(vm: MainViewModel) {
     val today = LocalDate.now()
 
     val balances = remember(accounts, entries) { Stats.balances(accounts, entries) }
-    val trend = remember(accounts, entries) { Stats.bankTrend(accounts, entries, today) }
+    // Accounts that were never used and hold nothing are tucked away until asked for.
+    val used = remember(entries) {
+        val ids = mutableSetOf<Long>()
+        for (e in entries) {
+            ids.add(e.accountId)
+            val to = e.toAccountId
+            if (to != null) ids.add(to)
+        }
+        ids
+    }
+    var showEmpty by remember { mutableStateOf(false) }
     val visible = accounts.filter { !it.archived }
+    fun isEmpty(a: Account): Boolean = a.type != AccountType.BANK && (balances[a.id] ?: 0L) == 0L && a.id !in used
+    fun shown(a: Account): Boolean = showEmpty || !isEmpty(a)
+    val emptyCount = visible.count { isEmpty(it) }
     val banks = visible.filter { it.type == AccountType.BANK }
-    val cash = visible.filter { it.type == AccountType.CASH || it.type == AccountType.WALLET }
-    val cards = visible.filter { it.type == AccountType.CARD }
-    val invest = visible.filter { it.type == AccountType.INVEST }
+    val cash = visible.filter { (it.type == AccountType.CASH || it.type == AccountType.WALLET) && shown(it) }
+    val cards = visible.filter { it.type == AccountType.CARD && shown(it) }
+    val invest = visible.filter { it.type == AccountType.INVEST && shown(it) }
     val hidden = accounts.filter { it.archived }
     fun total(list: List<Account>): Long = list.sumOf { balances[it.id] ?: 0L }
+    // A card only takes money away: what you owe counts, a balance paid ahead does not.
+    val cardDue = visible.filter { it.type == AccountType.CARD }.sumOf { minOf(balances[it.id] ?: 0L, 0L) }
     val bankTotal = total(banks)
-    val usable = bankTotal + total(cash) + total(cards)
-    val invested = total(invest)
+    val usable = bankTotal + total(visible.filter { it.type == AccountType.CASH || it.type == AccountType.WALLET }) + cardDue
+    val invested = total(visible.filter { it.type == AccountType.INVEST })
 
     var editing by remember { mutableStateOf<Account?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -68,19 +81,10 @@ fun BalancesScreen(vm: MainViewModel) {
         item {
             KCard {
                 Text("Total in your bank accounts", fontSize = 13.sp, color = p.muted)
-                Text(fmt(bankTotal), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = p.text)
-                if (trend.size >= 2) {
-                    Text("After the 1st: ${fmt(trend.first())}", fontSize = 12.sp, color = p.faint)
-                    Spacer(Modifier.height(12.dp))
-                    val min = trend.minOrNull() ?: 0L
-                    val max = trend.maxOrNull() ?: 0L
-                    val floor = if (max > min) min - (max - min) / 3 else 0L
-                    DayBars(values = trend, color = p.invest, highlightIndex = trend.lastIndex, floor = floor, height = 80.dp)
-                    Text(
-                        "Bank balance at the end of each day this month",
-                        fontSize = 11.sp, color = p.faint, modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
+                Text(
+                    fmt(bankTotal), fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                    color = if (bankTotal < 0L) p.spend else p.text
+                )
                 Spacer(Modifier.height(4.dp))
                 banks.forEach { a ->
                     HorizontalDivider(color = p.line)
@@ -92,32 +96,24 @@ fun BalancesScreen(vm: MainViewModel) {
             AccountSection("Cash & wallets", cash, balances, fmt) { editing = it }
         }
         if (cards.isNotEmpty()) item {
-            AccountSection("Credit card dues", cards, balances, fmt) { editing = it }
+            AccountSection("Credit cards", cards, balances, fmt, dues = true) { editing = it }
         }
         if (invest.isNotEmpty()) item {
             AccountSection("Savings & investments", invest, balances, fmt) { editing = it }
         }
         item {
             KCard {
-                Text("Net worth · everything together", fontSize = 13.sp, color = p.muted)
-                Text(fmt(usable + invested), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = p.text)
-                Spacer(Modifier.height(12.dp))
-                SplitBar(
-                    listOf(usable.coerceAtLeast(0L) to p.saved, invested.coerceAtLeast(0L) to p.invest),
-                    height = 8.dp
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Money to use", fontSize = 12.sp, color = p.saved, fontWeight = FontWeight.SemiBold)
-                        Text(fmt(usable), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                        Text("Banks + cash − card dues", fontSize = 11.sp, color = p.faint)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Saved & invested", fontSize = 12.sp, color = p.invest, fontWeight = FontWeight.SemiBold)
-                        Text(fmt(invested), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Net worth, everything together", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = p.text, modifier = Modifier.weight(1f)
+                    )
+                    Text(fmt(usable + invested), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
                 }
+                Text(
+                    "Banks and cash after card dues " + fmt(usable) + ". Savings and investments " + fmt(invested) + ".",
+                    fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
         if (hidden.isNotEmpty()) item {
@@ -125,6 +121,14 @@ fun BalancesScreen(vm: MainViewModel) {
         }
         item {
             Column {
+                if (emptyCount > 0) {
+                    TextButton(onClick = { showEmpty = !showEmpty }) {
+                        Text(
+                            if (showEmpty) "Hide empty accounts" else "Show $emptyCount empty accounts",
+                            color = p.accent
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = { adding = true },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -133,8 +137,7 @@ fun BalancesScreen(vm: MainViewModel) {
                     Text("Add an account", color = p.accent, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
-                    "Tap any account to set its opening balance and date. A balance is the opening " +
-                        "balance plus every entry from that date on.",
+                    "Tap an account to change its name or starting balance.",
                     fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 8.dp, start = 4.dp)
                 )
                 val msg = message
@@ -178,6 +181,13 @@ fun BalancesScreen(vm: MainViewModel) {
 private fun AccountRow(a: Account, balance: Long, fmt: (Long) -> String, onClick: () -> Unit) {
     val p = LocalPalette.current
     val isCard = a.type == AccountType.CARD
+    val caption = when {
+        isCard && balance < 0L -> "Amount due"
+        isCard && balance > 0L -> "Paid ahead"
+        isCard -> "Nothing due"
+        a.type == AccountType.BANK && a.openingBalance == 0L && balance < 0L -> "Starting balance not set. Tap to set it."
+        else -> null
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -187,14 +197,9 @@ private fun AccountRow(a: Account, balance: Long, fmt: (Long) -> String, onClick
     ) {
         Column(Modifier.weight(1f)) {
             Text(a.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.text)
-            Text(
-                when {
-                    isCard && balance < 0L -> "Amount due"
-                    isCard -> "Nothing due"
-                    else -> AccountType.label(a.type)
-                },
-                fontSize = 12.sp, color = p.faint
-            )
+            if (caption != null) {
+                Text(caption, fontSize = 12.sp, color = if (isCard) p.faint else p.warn)
+            }
         }
         Text(
             fmt(balance), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
@@ -209,10 +214,11 @@ private fun AccountSection(
     list: List<Account>,
     balances: Map<Long, Long>,
     fmt: (Long) -> String,
+    dues: Boolean = false,
     onEdit: (Account) -> Unit
 ) {
     val p = LocalPalette.current
-    val total = list.sumOf { balances[it.id] ?: 0L }
+    val total = if (dues) list.sumOf { minOf(balances[it.id] ?: 0L, 0L) } else list.sumOf { balances[it.id] ?: 0L }
     KCard(padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -220,7 +226,7 @@ private fun AccountSection(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                fmt(total), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                if (dues && total == 0L) "Nothing due" else fmt(total), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 color = if (total < 0L) p.spend else p.text
             )
         }

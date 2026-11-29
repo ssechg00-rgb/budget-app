@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,7 +30,8 @@ fun PickSheet(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit,
     onAdd: (() -> Unit)? = null,
-    addLabel: String = "Add new"
+    addLabel: String = "Add new",
+    onEdit: ((Long) -> Unit)? = null
 ) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -59,6 +61,11 @@ fun PickSheet(
                         if (c.sub != null) Text(c.sub, fontSize = 12.sp, color = p.faint)
                     }
                     if (c.id == selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = p.accent)
+                    if (onEdit != null) {
+                        IconButton(onClick = { onEdit(c.id) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit " + c.label, tint = p.muted, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
         }

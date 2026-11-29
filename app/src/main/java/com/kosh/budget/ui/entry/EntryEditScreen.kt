@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -23,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kosh.budget.data.Account
 import com.kosh.budget.data.AccountType
+import com.kosh.budget.data.Category
 import com.kosh.budget.data.CategoryKind
 import com.kosh.budget.data.Entry
 import com.kosh.budget.data.EntryType
@@ -68,6 +71,7 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
     val entries by vm.entries.collectAsState()
+    val context = LocalContext.current
 
     var type by remember { mutableStateOf(initialType) }
     var amountText by remember { mutableStateOf("") }
@@ -84,6 +88,7 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
     var more by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var addCategory by remember { mutableStateOf(false) }
+    var editCategory by remember { mutableStateOf<Category?>(null) }
     var addAccount by remember { mutableStateOf(false) }
     var selectNewCategory by remember { mutableStateOf<String?>(null) }
     var selectNewAccount by remember { mutableStateOf<String?>(null) }
@@ -390,7 +395,8 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
             selected = categoryId,
             onPick = { categoryId = it; error = null; sheet = null },
             onDismiss = { sheet = null },
-            onAdd = { sheet = null; addCategory = true }
+            onAdd = { sheet = null; addCategory = true },
+            onEdit = { id -> editCategory = categories.firstOrNull { it.id == id }; sheet = null }
         )
         "from" -> PickSheet(
             title = when {
@@ -426,6 +432,29 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
                 addCategory = false
             },
             onDelete = { addCategory = false }
+        )
+    }
+    val editingCategory = editCategory
+    if (editingCategory != null) {
+        CategoryDialog(
+            category = editingCategory,
+            kind = editingCategory.kind,
+            groups = categories.filter { it.kind == editingCategory.kind }.map { it.groupName }.distinct(),
+            onDismiss = { editCategory = null },
+            onSave = { c ->
+                vm.saveCategory(c)
+                editCategory = null
+            },
+            onDelete = { c ->
+                editCategory = null
+                vm.deleteCategory(c.id) { ok ->
+                    if (!ok) {
+                        vm.saveCategory(c.copy(archived = true))
+                        Toast.makeText(context, c.name + " is used by entries, so it was hidden instead of deleted.", Toast.LENGTH_LONG).show()
+                    }
+                    if (categoryId == c.id) categoryId = null
+                }
+            }
         )
     }
     if (addAccount) {

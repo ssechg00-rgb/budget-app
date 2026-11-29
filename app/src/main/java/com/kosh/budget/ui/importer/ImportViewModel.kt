@@ -277,6 +277,32 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         }
     }
 
+    /**
+     * Rows already in Kosh whose entry is still under a catch-all category ("Other income", "Other expenses")
+     * are replaced by this statement's row when it files them better. Entries you categorised yourself stay as they are.
+     * Returns how many rows were switched to replace.
+     */
+    fun replaceCatchAll(): Int {
+        val byId = existing.associateBy { it.id }
+        val names = categoryList.associate { it.id to it.name }
+        fun generic(categoryId: Long?): Boolean {
+            val n = if (categoryId == null) null else names[categoryId]
+            return n == "Other income" || n == "Other expenses"
+        }
+        var count = 0
+        _rows.value = _rows.value.map { r ->
+            val dup = r.duplicateOf
+            val old = if (dup == null) null else byId[dup]
+            if (old != null && !r.replace && generic(old.categoryId) && !generic(r.categoryId)) {
+                count++
+                r.copy(replace = true, include = true)
+            } else {
+                r
+            }
+        }
+        return count
+    }
+
     fun includedCount(): Int = _rows.value.count { it.include }
 
     /** Saves the ticked rows. [done] gets the number of entries added. */

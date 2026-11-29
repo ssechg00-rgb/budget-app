@@ -186,6 +186,14 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                             "$dupes already in Kosh (left unticked). Open one to replace the existing entry instead.",
                             fontSize = 12.sp, color = p.muted
                         )
+                        TextButton(onClick = {
+                            val n = ivm.replaceCatchAll()
+                            Toast.makeText(
+                                context,
+                                if (n == 0) "No entries need re-filing." else "$n entries will be replaced by this statement's version.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }) { Text("Re-file entries left in Other income or Other expenses", color = p.accent, fontSize = 13.sp) }
                     }
                     Spacer(Modifier.height(10.dp))
                     SectionLabel("Statement is for")
