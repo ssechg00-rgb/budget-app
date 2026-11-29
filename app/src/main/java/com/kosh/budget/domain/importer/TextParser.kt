@@ -16,7 +16,7 @@ object TextParser {
     private fun build(date: LocalDate, rest: String, card: Boolean): RawTxn? {
         val amts = Amounts.find(rest)
         if (amts.isEmpty()) return null
-        val text = clean(Amounts.strip(rest, amts))
+        val text = clean(Amounts.strip(rest, amts).replace(standaloneDash, " "))
         val n = amts.size
         val amount: Long
         var balance: Long? = null
@@ -32,7 +32,7 @@ object TextParser {
                 val a = amts[0]
                 amount = abs(a.value)
                 balance = amts[1].value
-                debit = a.debit ?: if (a.value < 0) !card else null
+                debit = a.debit ?: if (a.value < 0) !card else dashDirection(rest, amts)
             }
             else -> {
                 balance = amts[n - 1].value
@@ -62,6 +62,37 @@ object TextParser {
         if (debit == null && card && balance == null) debit = true
         return RawTxn(date, amount, debit, text, balance)
     }
+
+    /**
+     * Statements with separate Debit and Credit columns print "-" in the empty one:
+     * "... - 25.00 - 39,550.10" is money out, "... - - 657.00 39,575.10" is money in.
+     */
+    private fun dashDirection(rest: String, amts: List<AmountTok>): Boolean? {
+        if (amts.size != 2) return null
+        val between = standaloneDash.findAll(rest.substring(amts[0].end, amts[1].start)).count()
+        var before = 0
+        for (tok in rest.substring(0, amts[0].start).trim().split(' ').asReversed()) {
+            if (tok == "-") before++ else break
+        }
+        return when {
+            between >= 1 -> true
+            before >= 1 -> false
+            else -> null
+        }
+    }
+
+    /** "Opening balance", "Brought forward"... and not the "Closing balance" printed before it on the same line. */
+    private fun isOpeningLine(ln: String): Boolean {
+        val m = openingLine.find(ln) ?: return false
+        val c = ln.indexOf("closing", ignoreCase = true)
+        return c < 0 || c > m.range.first
+    }
+
+    /** A short line holding only a transaction-type label, printed above the entry's date line (SBI: "DEP TFR"). */
+    private val labelLine = Regex("""(?i)^(wdl\s+tfr|dep\s+tfr|cemtex\s+dep|debit|credit|to\s+transfer|by\s+transfer|atm\s+wdl|csh\s+dep|cash\s+(withdrawal|deposit)|chq\s+dep|clearing|int\.?\s*pd|interest|charges|reversal|ach\s*cr|ach\s*dr|achcr|achdr|nach|neft|imps|rtgs|upi|tfr|wdl|dep)(\s+(ach\s*cr|ach\s*dr|achcr|achdr|tfr|dep|wdl|credit|debit|nach|cr|dr))*$""")
+    // A single word on its own line is usually a wrapped column heading ("Debit", "Credit"), so only these count alone.
+    private val soloLabels = setOf("achcr", "achdr", "clearing")
+    private val summaryLine = Regex("""(?i)^(statement summary|summary of|account summary\s*:)""")
 
     private val terminator = Regex("""(?i)^chq(ue)?\.?\s*(no\.?)?\s*:""")
     private val stampDate = Regex("""\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b""")
@@ -98,7 +129,7 @@ object TextParser {
                 before.clear()
                 continue
             }
-            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
+            if (opening == null && isOpeningLine(ln)) {
                 val a = Amounts.find(ln)
                 if (a.isNotEmpty()) opening = a.last().value
                 continue
@@ -183,7 +214,7 @@ object TextParser {
         gaps.add(ArrayList())
         for (ln in norm(lines)) {
             if (wrapNoise.matches(ln)) continue
-            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
+            if (opening == null && isOpeningLine(ln)) {
                 val a = Amounts.find(ln)
                 if (a.isNotEmpty()) opening = a.last().value
                 continue
@@ -228,19 +259,7 @@ object TextParser {
             val rest = rests[i]
             val b = build(dates[i], rest, accountIsCard) ?: continue
             val amts = Amounts.find(rest)
-            var dashDir: Boolean? = null
-            if (amts.size == 2) {
-                val between = standaloneDash.findAll(rest.substring(amts[0].end, amts[1].start)).count()
-                var before = 0
-                for (tok in rest.substring(0, amts[0].start).trim().split(' ').asReversed()) {
-                    if (tok == "-") before++ else break
-                }
-                dashDir = when {
-                    between >= 1 -> true
-                    before >= 1 -> false
-                    else -> null
-                }
-            }
+            val dashDir = dashDirection(rest, amts)
             val mid = Amounts.strip(rest, amts).replace(standaloneDash, " ")
             val head = gaps[i].takeLast(heads[i])
             val tail = gaps[i + 1].take(tails[i])
@@ -255,6 +274,9 @@ object TextParser {
         if (looksCentered(lines)) return parseCentered(lines, accountIsCard)
         val raws = ArrayList<RawTxn>()
         var opening: Long? = null
+        var openingNext = false
+        var ended = false
+        var label = ""
         var pendingDate: LocalDate? = null
         var pendingText = ""
         var pendingLines = 0
@@ -263,9 +285,22 @@ object TextParser {
             val ln = line.replace(' ', ' ').replace(Regex("""\s+"""), " ").trim()
             if (ln.isEmpty()) continue
 
-            if (opening == null && openingLine.containsMatchIn(ln) && !ln.contains("closing", ignoreCase = true)) {
+            if (openingNext) {
+                openingNext = false
                 val a = Amounts.find(ln)
-                if (a.isNotEmpty()) opening = a.last().value
+                if (opening == null && a.isNotEmpty()) opening = a.first().value
+                continue
+            }
+            if (opening == null && isOpeningLine(ln)) {
+                val a = Amounts.find(ln)
+                if (a.isNotEmpty()) opening = a.last().value else openingNext = true
+                continue
+            }
+            if (raws.isNotEmpty() && summaryLine.containsMatchIn(ln)) ended = true
+            if (ended) continue
+            if (wrapNoise.matches(ln) || ln.equals("balance", ignoreCase = true)) continue
+            if (labelLine.matches(ln) && (ln.contains(' ') || ln.lowercase() in soloLabels)) {
+                label = if (label.isEmpty()) ln else "$label $ln"
                 continue
             }
 
@@ -277,7 +312,8 @@ object TextParser {
                 if (second != null) rest = rest.substring(second.second).trim()
                 val r = build(lead.first, rest, accountIsCard)
                 if (r != null) {
-                    raws.add(r)
+                    raws.add(if (label.isEmpty()) r else r.copy(description = clean(label + " " + r.description)))
+                    label = ""
                 } else if (Amounts.find(rest).isEmpty()) {
                     pendingDate = lead.first
                     pendingText = rest

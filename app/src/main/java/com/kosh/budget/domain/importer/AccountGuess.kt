@@ -42,7 +42,7 @@ object HolderName {
     private val notPerson = Regex("""(?i)(branch|product|bank|scheme|nominee|joint|company|merchant|payee|beneficiary)\s*$""")
 
     /** A bare line such as "Mr. PADMA PARAG" near the top of a statement (SBI prints the name this way). */
-    private val titled = Regex("""(?m)^\s*(?:Mr|Mrs|Ms|Miss|Shri|Smt)\.?\s+([A-Z][A-Za-z.]*(?:\s[A-Z][A-Za-z.]*){0,3})\s*$""")
+    private val titled = Regex("""(?m)^[ \t]*(?:Mr|Mrs|Ms|Miss|Shri|Smt)\.?[ \t]+([A-Z][A-Za-z.]*(?:[ \t]+[A-Z][A-Za-z.]*){0,3})[ \t]*$""")
 
     fun find(text: String): String? {
         val head = text.take(2500)
@@ -54,7 +54,7 @@ object HolderName {
         }
         val lead = head.lineSequence().take(14).joinToString("\n")
         titled.find(lead)?.let { m ->
-            val name = m.groupValues[1].trim()
+            val name = m.groupValues[1].trim().replace(Regex("""\s+"""), " ")
             if (name.count { it.isLetter() } >= 4) return name
         }
         return null
