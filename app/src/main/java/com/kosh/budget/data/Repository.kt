@@ -20,10 +20,15 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /** Adds categories introduced after the first install. Safe to run on every start. */
+    /** Adds or renames categories introduced after the first install. Safe to run on every start. */
     suspend fun ensureDefaults() {
         val cats = db.categoryDao().getAll()
-        if (cats.isNotEmpty() && cats.none { it.name.equals(Seed.RECEIVED_FROM_OTHERS, ignoreCase = true) }) {
+        if (cats.isEmpty()) return
+        if (cats.any { it.name.equals(Seed.RECEIVED_FROM_OTHERS, ignoreCase = true) }) return
+        val old = cats.firstOrNull { it.name.equals(Seed.OLD_RECEIVED_FROM_OTHERS, ignoreCase = true) }
+        if (old != null) {
+            db.categoryDao().update(old.copy(name = Seed.RECEIVED_FROM_OTHERS))
+        } else {
             val order = db.categoryDao().maxSortOrder() + 1
             db.categoryDao().insert(
                 Category(name = Seed.RECEIVED_FROM_OTHERS, kind = CategoryKind.INCOME, groupName = "Income", sortOrder = order)

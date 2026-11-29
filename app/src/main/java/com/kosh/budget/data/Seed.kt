@@ -4,8 +4,10 @@ import java.time.LocalDate
 
 /** Starting accounts and categories, created once on first launch. All can be renamed or hidden. */
 object Seed {
-    /** Money sent to you by another person (UPI, NEFT, IMPS). */
-    const val RECEIVED_FROM_OTHERS = "Received from others"
+    /** Money sent to you by another person (UPI, NEFT, IMPS), a family member say. Counts in Net Disposable Income. */
+    const val RECEIVED_FROM_OTHERS = "Cash received from other sources"
+    /** The name this category had in v0.2.6. */
+    const val OLD_RECEIVED_FROM_OTHERS = "Received from others"
 
     fun accounts(today: LocalDate): List<Account> {
         val start = today.withDayOfMonth(1).toEpochDay()

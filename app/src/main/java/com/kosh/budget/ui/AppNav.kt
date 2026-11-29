@@ -144,7 +144,8 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
                             onMenu = { scope.launch { drawer.open() } },
                             onSearch = { go("entries") },
                             onAdd = { type, cat -> go("entry?id=0&type=$type&cat=$cat") },
-                            onOpenDetail = { kind, key -> go("detail/$kind/${Uri.encode(key)}") }
+                            onOpenDetail = { kind, key -> go("detail/$kind/${Uri.encode(key)}") },
+                            onOpenAccounts = { go("balances") }
                         )
                     }
                     composable("insights") {

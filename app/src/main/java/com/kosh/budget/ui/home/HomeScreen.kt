@@ -48,7 +48,8 @@ fun HomeScreen(
     onMenu: () -> Unit,
     onSearch: () -> Unit,
     onAdd: (type: String, categoryId: Long) -> Unit,
-    onOpenDetail: (kind: String, key: String) -> Unit
+    onOpenDetail: (kind: String, key: String) -> Unit,
+    onOpenAccounts: () -> Unit = {}
 ) {
     val p = LocalPalette.current
     @Suppress("UNUSED_VARIABLE") val fmtCode = LocalMoneyFormat.current
@@ -236,6 +237,9 @@ fun HomeScreen(
                             "Money in your accounts at the start of the month. It is not part of Net Disposable Income.",
                             fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                         )
+                        TextButton(onClick = onOpenAccounts, modifier = Modifier.padding(horizontal = 6.dp)) {
+                            Text("Balance not right? Set it on the Accounts screen", fontSize = 13.sp, color = p.accent)
+                        }
                     }
                 }
             }
@@ -262,7 +266,7 @@ fun HomeScreen(
                         for (c in pay) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
                     }
                     if (other.isNotEmpty() || ownIn > 0L) {
-                        IncomeHeader("Cash received from other sources", fmt(other.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn))
+                        IncomeHeader("Other sources", fmt(other.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn))
                         for (c in other) IncomeRow(c.name, fmt(stats.incomeByCategory[c.id] ?: 0L)) { onOpenDetail("income", c.id.toString()) }
                         if (ownIn > 0L) IncomeRow("From my own accounts", fmt(ownIn)) { onOpenDetail("own", accFilter.toString()) }
                     }
