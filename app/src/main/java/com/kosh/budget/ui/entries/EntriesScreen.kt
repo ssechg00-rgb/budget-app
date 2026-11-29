@@ -36,14 +36,18 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
     var filter by rememberSaveable { mutableStateOf("all") }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val indian = settings.numberFormat == "indian"
     val fmt: (Long) -> String = { Money.format(it, indian) }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val catMap = remember(categories) { categories.associateBy { it.id } }
     val stats = remember(month, entries, accMap) { Stats.compute(month, entries, accMap) }
-    val shown = remember(month, entries, filter, accMap) {
-        entries.filter { it.monthKey == month }.filter { e ->
+    val q = query.trim().lowercase()
+    val shown = remember(month, entries, filter, accMap, catMap, q) {
+        // While searching, every month is searched; otherwise just the month on screen.
+        val pool = if (q.isEmpty()) entries.filter { it.monthKey == month } else entries
+        pool.filter { e ->
             when (filter) {
                 "expense" -> e.type == EntryType.EXPENSE
                 "income" -> e.type == EntryType.INCOME
@@ -52,6 +56,12 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
                     e.toAccountId?.let { accMap[it] }?.type == AccountType.CASH
                 else -> true
             }
+        }.filter { e ->
+            q.isEmpty() ||
+                e.note.lowercase().contains(q) ||
+                (e.categoryId?.let { catMap[it]?.name?.lowercase()?.contains(q) } ?: false) ||
+                (accMap[e.accountId]?.name?.lowercase()?.contains(q) ?: false) ||
+                Money.plain(e.amount).contains(q)
         }
     }
     val byDay = remember(shown) { shown.groupBy { it.date } }
@@ -66,7 +76,18 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
             ScreenHeader(title = "Entries", subtitle = "Income ${fmt(stats.income)} · spent ${fmt(stats.spent)}")
         }
         item {
-            MonthSwitcher(month, onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search description, category, account or amount") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (q.isEmpty()) {
+            item {
+                MonthSwitcher(month, onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
+            }
         }
         item {
             FlowRow(
@@ -88,6 +109,7 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
             item {
                 Text(
                     if (entries.isEmpty()) "No entries yet. Tap + to add your first income or expense."
+                    else if (q.isNotEmpty()) "Nothing matches your search."
                     else "Nothing here for this month.",
                     fontSize = 14.sp, color = p.muted,
                     modifier = Modifier.padding(vertical = 24.dp, horizontal = 4.dp)

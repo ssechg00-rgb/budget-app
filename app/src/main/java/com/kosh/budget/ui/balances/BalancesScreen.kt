@@ -234,7 +234,7 @@ private fun AccountSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccountDialog(
+fun AccountDialog(
     account: Account?,
     onDismiss: () -> Unit,
     onSave: (Account) -> Unit,

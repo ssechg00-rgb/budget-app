@@ -83,6 +83,9 @@ object Backup {
         s.put("theme", settings.theme)
         s.put("accent", settings.accent)
         s.put("numberFormat", settings.numberFormat)
+        s.put("showDecimals", settings.showDecimals)
+        s.put("showSuggestions", settings.showSuggestions)
+        s.put("dateFormat", settings.dateFormat)
         s.put("goalPercent", settings.goalPercent)
         s.put("salaryNextMonth", settings.salaryNextMonth)
         root.put("settings", s)
@@ -135,8 +138,11 @@ object Backup {
         val settings = root.optJSONObject("settings")?.let { s ->
             AppSettings(
                 theme = s.optString("theme", "system"),
-                accent = s.optString("accent", "periwinkle"),
-                numberFormat = s.optString("numberFormat", "indian"),
+                accent = s.optString("accent", "purple"),
+                numberFormat = s.optString("numberFormat", "intl"),
+                showDecimals = s.optBoolean("showDecimals", true),
+                showSuggestions = s.optBoolean("showSuggestions", true),
+                dateFormat = s.optString("dateFormat", "dd/MM/yyyy"),
                 goalPercent = s.optInt("goalPercent", 50),
                 salaryNextMonth = s.optBoolean("salaryNextMonth", true)
             )

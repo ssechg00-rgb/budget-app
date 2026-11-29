@@ -1,14 +1,18 @@
 package com.kosh.budget.ui.settings
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,31 +21,50 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.kosh.budget.KoshApp
 import com.kosh.budget.ui.MainViewModel
-import com.kosh.budget.ui.components.KCard
+import com.kosh.budget.ui.components.KoshTopBar
 import com.kosh.budget.ui.components.Pill
-import com.kosh.budget.ui.components.ScreenHeader
 import com.kosh.budget.ui.components.SectionLabel
+import com.kosh.budget.ui.components.TopBarBack
+import com.kosh.budget.ui.components.TopBarTitle
+import com.kosh.budget.ui.lock.AppLock
 import com.kosh.budget.ui.theme.Accents
 import com.kosh.budget.ui.theme.LocalPalette
+import com.kosh.budget.domain.DateFmt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+/** Tools (backup, export, import, reset) and Settings (display, security, themes), like the iSaveMoney pair of tabs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onCategories: () -> Unit) {
+fun SettingsScreen(
+    app: KoshApp,
+    vm: MainViewModel,
+    onBack: () -> Unit,
+    onCategories: () -> Unit,
+    onImport: () -> Unit,
+    onPasswords: () -> Unit,
+    startOnSettings: Boolean
+) {
     val p = LocalPalette.current
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(if (startOnSettings) 1 else 0) }
     var status by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var setPin by remember { mutableStateOf(false) }
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -88,147 +111,190 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onCategories: () -> Un
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { ScreenHeader("Settings", onBack = onBack) }
+    fun shareBackup() {
+        scope.launch {
+            try {
+                val json = vm.exportJson()
+                val uri = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                    val f = File(dir, "kosh-backup-${LocalDate.now()}.json")
+                    f.writeText(json)
+                    FileProvider.getUriForFile(context, context.packageName + ".files", f)
+                }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Kosh backup")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, "Share backup"))
+            } catch (e: Exception) {
+                status = "Could not share the backup: ${e.message}"
+            }
+        }
+    }
 
-        item {
-            KCard {
-                Text("Appearance", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                Spacer(Modifier.height(12.dp))
-                SectionLabel("Theme")
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        KoshTopBar(navigation = { TopBarBack(onBack) }, title = { TopBarTitle("Tools & Settings") })
+        Row(Modifier.fillMaxWidth().background(p.header)) {
+            listOf("TOOLS", "SETTINGS").forEachIndexed { i, label ->
+                Column(
+                    Modifier.weight(1f).clickable { tab = i }.padding(top = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark", "black" to "Pure black")
-                        .forEach { (key, label) ->
-                            Pill(label, settings.theme == key, onClick = { vm.updateSettings { it.copy(theme = key) } })
-                        }
-                }
-                Spacer(Modifier.height(16.dp))
-                SectionLabel("Accent colour")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Accents.keys.forEach { key ->
-                        val color = if (p.isDark) Accents.dark(key) else Accents.light(key)
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .border(3.dp, if (settings.accent == key) p.text else Color.Transparent, CircleShape)
-                                .clickable { vm.updateSettings { it.copy(accent = key) } }
-                        )
-                    }
-                }
-                Text(
-                    Accents.name(settings.accent), fontSize = 12.sp, color = p.faint,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                Spacer(Modifier.height(16.dp))
-                SectionLabel("Number format")
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Pill(
-                        "₹4,45,330 · Indian", settings.numberFormat == "indian",
-                        onClick = { vm.updateSettings { it.copy(numberFormat = "indian") } }
+                    Text(
+                        label, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        color = if (tab == i) p.onAccent else p.onAccent.copy(alpha = 0.6f)
                     )
-                    Pill(
-                        "₹445,330 · International", settings.numberFormat == "intl",
-                        onClick = { vm.updateSettings { it.copy(numberFormat = "intl") } }
-                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(if (tab == i) p.onAccent else Color.Transparent))
                 }
             }
         }
 
-        item {
-            KCard {
-                Text("Savings goal", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                Text(
-                    "Keep ${settings.goalPercent}% of each month's income (invested + saved in bank).",
-                    fontSize = 13.sp, color = p.muted
-                )
-                Slider(
-                    value = settings.goalPercent.toFloat(),
-                    onValueChange = { v -> vm.updateSettings { it.copy(goalPercent = (v / 5f).roundToInt() * 5) } },
-                    valueRange = 10f..90f,
-                    steps = 15
-                )
-                HorizontalDivider(color = p.line)
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Month-end salary counts for next month", fontSize = 14.sp, color = p.text)
-                        Text(
-                            "Salary received in the last 4 days of a month is counted as next month's income. " +
-                                "You can still change it on each entry.",
-                            fontSize = 12.sp, color = p.faint
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(
-                        checked = settings.salaryNextMonth,
-                        onCheckedChange = { on -> vm.updateSettings { it.copy(salaryNextMonth = on) } }
-                    )
+        Column(
+            Modifier.weight(1f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (tab == 0) {
+                ToolRow("Backup", "Save all your data as a file on this phone or in Google Drive.") {
+                    saveBackup.launch("kosh-backup-${LocalDate.now()}.json")
                 }
-            }
-        }
-
-        item {
-            KCard {
-                Text("Categories & income sources", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                Text(
-                    "Add, rename or hide expense categories and income sources such as salary, rent or dividends.",
-                    fontSize = 13.sp, color = p.muted
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onCategories, modifier = Modifier.fillMaxWidth()) {
-                    Text("Manage categories", color = p.accent)
+                ToolRow("Restore", "Replace everything with the data from a backup file.") {
+                    openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                 }
-            }
-        }
-
-        item {
-            KCard {
-                Text("Backup & export", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
-                Text(
-                    "Save a backup file to your phone, or pick Google Drive in the file picker. " +
-                        "Restore it here on any phone.",
-                    fontSize = 13.sp, color = p.muted
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = { saveBackup.launch("kosh-backup-${LocalDate.now()}.json") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
-                ) { Text("Save backup file") }
-                OutlinedButton(
-                    onClick = { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Restore from a backup file", color = p.accent) }
-                OutlinedButton(
-                    onClick = { saveCsv.launch("kosh-entries-${LocalDate.now()}.csv") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Export entries for Excel (CSV)", color = p.accent) }
+                ToolRow("Share backup", "Send a backup file by email, WhatsApp or Drive.") { shareBackup() }
+                ToolRow("Export entries (CSV)", "Every entry as a spreadsheet file that opens in Excel.") {
+                    saveCsv.launch("kosh-entries-${LocalDate.now()}.csv")
+                }
+                ToolRow("Import statement", "Read a bank, UPI or credit card statement (PDF, Excel, CSV, SMS).", onImport)
+                ToolRow("Statement passwords", "Passwords Kosh remembers for protected PDFs.", onPasswords)
+                ToolRow("Categories & income sources", "Add, rename or hide categories such as salary, rent, dividends.", onCategories)
+                ToolRow("Application reset", "Delete all entries, budgets and accounts and start again.", danger = true) { confirmReset = true }
                 val st = status
-                if (st != null) Text(st, fontSize = 13.sp, color = p.warn, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
+                if (st != null) Text(st, fontSize = 13.sp, color = p.warn, modifier = Modifier.padding(4.dp))
+            } else {
+                SettingsCard("Display") {
+                    SectionLabel("Number format")
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("₹4,45,330 · Indian", settings.numberFormat == "indian", { vm.updateSettings { it.copy(numberFormat = "indian") } })
+                        Pill("₹445,330 · International", settings.numberFormat == "intl", { vm.updateSettings { it.copy(numberFormat = "intl") } })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SwitchRow("Display decimals", "Always show paise, like ₹1,205.00.", settings.showDecimals) { on ->
+                        vm.updateSettings { it.copy(showDecimals = on) }
+                    }
+                    SwitchRow("Display suggestions", "Offer earlier descriptions while typing a new entry.", settings.showSuggestions) { on ->
+                        vm.updateSettings { it.copy(showSuggestions = on) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SectionLabel("Date format")
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (f in DateFmt.patterns) {
+                            Pill(DateFmt.format(LocalDate.of(2026, 10, 25), f), settings.dateFormat == f, { vm.updateSettings { it.copy(dateFormat = f) } })
+                        }
+                    }
+                }
 
-        item {
-            Text(
-                "Kosh 0.1 · your data stays on this phone",
-                fontSize = 12.sp, color = p.faint, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            )
+                SettingsCard("Security") {
+                    val phoneLock = AppLock.phoneLockAvailable(context)
+                    SwitchRow(
+                        "Fingerprint or phone lock",
+                        if (phoneLock) "Ask for your fingerprint (or the phone's screen lock) when Kosh opens."
+                        else "Set a fingerprint or screen lock in your phone's settings first.",
+                        settings.fingerprintLock
+                    ) { on ->
+                        if (on && !phoneLock) {
+                            Toast.makeText(context, "Set a fingerprint or screen lock on your phone first.", Toast.LENGTH_LONG).show()
+                        } else {
+                            vm.updateSettings { it.copy(fingerprintLock = on) }
+                        }
+                    }
+                    SwitchRow(
+                        "Kosh PIN",
+                        if (settings.pinLock && app.secrets.hasPin()) "A ${app.secrets.pinLength()}-digit PIN is needed to open Kosh." else "Protect Kosh with your own PIN.",
+                        settings.pinLock && app.secrets.hasPin()
+                    ) { on ->
+                        if (on) {
+                            if (!app.secrets.available) {
+                                Toast.makeText(context, "This phone's secure storage is not available.", Toast.LENGTH_LONG).show()
+                            } else {
+                                setPin = true
+                            }
+                        } else {
+                            app.secrets.clearPin()
+                            vm.updateSettings { it.copy(pinLock = false) }
+                        }
+                    }
+                    if (settings.pinLock && app.secrets.hasPin()) {
+                        TextButton(onClick = { setPin = true }) { Text("Change PIN", color = p.accent) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SectionLabel("Lock again after leaving Kosh for")
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Right away", 30 to "30 seconds", 60 to "1 minute", 300 to "5 minutes").forEach { (sec, label) ->
+                            Pill(label, settings.lockTimeoutSec == sec, { vm.updateSettings { it.copy(lockTimeoutSec = sec) } })
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SwitchRow(
+                        "Hide from screenshots", "Blocks screenshots and hides Kosh in the recent-apps list.",
+                        settings.blockScreenshots
+                    ) { on -> vm.updateSettings { it.copy(blockScreenshots = on) } }
+                    if (!settings.fingerprintLock && !(settings.pinLock && app.secrets.hasPin())) {
+                        Text("Kosh currently opens without any lock.", fontSize = 12.sp, color = p.warn, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+
+                SettingsCard("Appearance") {
+                    SectionLabel("Theme")
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to "System", "light" to "Light", "dark" to "Dark", "black" to "Pure black").forEach { (key, label) ->
+                            Pill(label, settings.theme == key, { vm.updateSettings { it.copy(theme = key) } })
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    SectionLabel("Accent colour")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Accents.keys.forEach { key ->
+                            val color = if (p.isDark) Accents.dark(key) else Accents.light(key)
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape).background(color)
+                                    .border(3.dp, if (settings.accent == key) p.text else Color.Transparent, CircleShape)
+                                    .clickable { vm.updateSettings { it.copy(accent = key) } }
+                            )
+                        }
+                    }
+                    Text(Accents.name(settings.accent), fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 6.dp))
+                }
+
+                SettingsCard("Savings goal") {
+                    Text(
+                        "Keep ${settings.goalPercent}% of each month's income (invested + saved in bank).",
+                        fontSize = 13.sp, color = p.muted
+                    )
+                    Slider(
+                        value = settings.goalPercent.toFloat(),
+                        onValueChange = { v -> vm.updateSettings { it.copy(goalPercent = (v / 5f).roundToInt() * 5) } },
+                        valueRange = 10f..90f, steps = 15
+                    )
+                    SwitchRow(
+                        "Month-end salary counts for next month",
+                        "Salary received in the last 4 days of a month is counted as next month's income. You can still change it on each entry.",
+                        settings.salaryNextMonth
+                    ) { on -> vm.updateSettings { it.copy(salaryNextMonth = on) } }
+                }
+                Text(
+                    "Kosh 0.2 · your data stays on this phone",
+                    fontSize = 12.sp, color = p.faint, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
         }
     }
 
@@ -236,8 +302,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onCategories: () -> Un
     if (restoreText != null) {
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("Restore this backup?") },
-            text = { Text("Everything in Kosh will be replaced with the data in the backup file.") },
+            containerColor = p.surface,
+            title = { Text("Restore this backup?", color = p.text) },
+            text = { Text("Everything in Kosh will be replaced with the data in the backup file.", color = p.muted) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRestore = null
@@ -249,11 +316,111 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onCategories: () -> Un
                             "This file could not be restored: ${e.message}"
                         }
                     }
-                }) { Text("Restore") }
+                }) { Text("Restore", color = p.accent) }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel", color = p.muted) } }
+        )
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            containerColor = p.surface,
+            title = { Text("Reset Kosh?", color = p.text) },
+            text = {
+                Text(
+                    "This deletes every entry, budget and account and brings back the starting accounts and categories. " +
+                        "Make a backup first if you may need your data. Saved passwords, PIN and settings stay.",
+                    color = p.muted
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    vm.resetAll { status = "Kosh was reset." }
+                }) { Text("Delete everything", color = p.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel", color = p.muted) } }
+        )
+    }
+    if (setPin) {
+        PinDialog(
+            onDismiss = { setPin = false },
+            onSave = { pin ->
+                app.secrets.setPin(pin)
+                vm.updateSettings { it.copy(pinLock = true) }
+                setPin = false
             }
         )
     }
+}
+
+@Composable
+private fun ToolRow(title: String, sub: String, danger: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.surface).clickable(onClick = onClick).padding(14.dp)
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (danger) p.danger else p.text)
+        Spacer(Modifier.height(2.dp))
+        Text(sub, fontSize = 13.sp, color = p.muted)
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.surface).padding(14.dp)) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
+        Spacer(Modifier.height(10.dp))
+        content()
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, color = p.text)
+            Text(sub, fontSize = 12.sp, color = p.faint)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent)
+        )
+    }
+}
+
+@Composable
+private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val p = LocalPalette.current
+    var pin by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    val ok = pin.length in 4..6 && pin == again
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+        title = { Text("Set a PIN", color = p.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Choose 4 to 6 digits. You will type it whenever Kosh opens.", fontSize = 13.sp, color = p.muted)
+                OutlinedTextField(
+                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(6) },
+                    label = { Text("New PIN") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                )
+                OutlinedTextField(
+                    value = again, onValueChange = { again = it.filter(Char::isDigit).take(6) },
+                    label = { Text("Type it again") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                )
+                if (again.isNotEmpty() && pin != again) Text("The two PINs do not match.", fontSize = 12.sp, color = p.danger)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(pin) }, enabled = ok) { Text("Save PIN", color = p.accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = p.muted) } }
+    )
 }

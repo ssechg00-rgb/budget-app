@@ -218,25 +218,20 @@ fun MonthSwitcher(monthKey: Int, onPrev: () -> Unit, onNext: () -> Unit, subtitl
     }
 }
 
+/** The title now lives in the purple top bar drawn around every screen; only a subtitle line remains here. */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun ScreenHeader(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = p.text)
-            }
-        }
-        Column(Modifier.weight(1f).padding(start = if (onBack == null) 4.dp else 0.dp)) {
-            Text(title, fontSize = if (onBack == null) 22.sp else 18.sp, fontWeight = FontWeight.Bold, color = p.text)
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = p.faint)
-        }
-        actions()
+    if (subtitle != null) {
+        Text(
+            subtitle, fontSize = 13.sp, color = LocalPalette.current.muted,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+        )
     }
 }
 

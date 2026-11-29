@@ -29,17 +29,17 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/Kosh-0.1.${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/Kosh-0.2.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kosh-0.1.${{ github.run_number }}
+          name: Kosh-0.2.${{ github.run_number }}
           path: out/*.apk
 
       - name: Publish a release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Kosh 0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
+          name: Kosh 0.2.${{ github.run_number }}
           body: Download the APK below and open it on your phone to install or update Kosh.
           files: out/*.apk

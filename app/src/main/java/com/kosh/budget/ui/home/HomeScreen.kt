@@ -1,41 +1,57 @@
 package com.kosh.budget.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kosh.budget.data.Budget
-import com.kosh.budget.data.Category
+import com.kosh.budget.data.AccountType
 import com.kosh.budget.data.CategoryKind
+import com.kosh.budget.data.EntryType
 import com.kosh.budget.domain.Money
-import com.kosh.budget.domain.MonthStats
 import com.kosh.budget.domain.Stats
 import com.kosh.budget.ui.MainViewModel
-import com.kosh.budget.ui.components.DayBars
-import com.kosh.budget.ui.components.KCard
-import com.kosh.budget.ui.components.MonthSwitcher
-import com.kosh.budget.ui.components.ProgressBar
-import com.kosh.budget.ui.components.SplitBar
+import com.kosh.budget.ui.components.Avatar
+import com.kosh.budget.ui.components.BudgetBar
+import com.kosh.budget.ui.components.DonutRing
+import com.kosh.budget.ui.components.KoshTopBar
+import com.kosh.budget.ui.components.PlainPlus
+import com.kosh.budget.ui.components.PlusBox
+import com.kosh.budget.ui.components.StatTile
+import com.kosh.budget.ui.components.TopBarMenu
+import com.kosh.budget.ui.theme.LocalMoneyFormat
 import com.kosh.budget.ui.theme.LocalPalette
 import java.time.LocalDate
-import java.time.YearMonth
+import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Home: this month measured against this month's income. No bank balances here. */
+/** Home: this month measured against this month's income. Bank balances live on the Accounts screen. */
 @Composable
-fun HomeScreen(vm: MainViewModel, onSettings: () -> Unit, onPlan: (Int) -> Unit) {
+fun HomeScreen(
+    vm: MainViewModel,
+    onMenu: () -> Unit,
+    onSearch: () -> Unit,
+    onAdd: (type: String, categoryId: Long) -> Unit,
+    onOpenDetail: (kind: String, key: String) -> Unit
+) {
     val p = LocalPalette.current
+    @Suppress("UNUSED_VARIABLE") val fmtCode = LocalMoneyFormat.current
     val settings by vm.settings.collectAsState()
     val month by vm.month.collectAsState()
     val entries by vm.entries.collectAsState()
@@ -43,250 +59,346 @@ fun HomeScreen(vm: MainViewModel, onSettings: () -> Unit, onPlan: (Int) -> Unit)
     val categories by vm.categories.collectAsState()
     val budgets by vm.budgets.collectAsState()
 
-    val indian = settings.numberFormat == "indian"
-    val fmt: (Long) -> String = { Money.format(it, indian) }
+    var accFilter by rememberSaveable { mutableStateOf(-1L) }
+    var sortBySpent by rememberSaveable { mutableStateOf(false) }
+    var compact by rememberSaveable { mutableStateOf(false) }
+    var incomeOpen by rememberSaveable { mutableStateOf(true) }
+    var spendOpen by rememberSaveable { mutableStateOf(true) }
+    var monthMenu by remember { mutableStateOf(false) }
+    var accMenu by remember { mutableStateOf(false) }
+
+    val fmt: (Long) -> String = { Money.fmt(it) }
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
-    val stats = remember(month, entries, accMap) { Stats.compute(month, entries, accMap) }
-    val prev1 = remember(month, entries, accMap) { Stats.compute(Stats.shift(month, -1), entries, accMap) }
-    val prev2 = remember(month, entries, accMap) { Stats.compute(Stats.shift(month, -2), entries, accMap) }
-    val today = LocalDate.now()
-    val ym = Stats.monthOf(month)
-    val isCurrent = YearMonth.from(today) == ym
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Kosh", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = p.text)
-                    Text("Personal budget", fontSize = 12.sp, color = p.faint)
-                }
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings and themes", tint = p.text)
-                }
-            }
-        }
-        item {
-            val left = ym.lengthOfMonth() - today.dayOfMonth + 1
-            MonthSwitcher(
-                monthKey = month,
-                onPrev = { vm.shiftMonth(-1) },
-                onNext = { vm.shiftMonth(1) },
-                subtitle = if (isCurrent) (if (left == 1) "Last day of the month" else "$left days left") else null
-            )
-        }
-        item { IncomeCard(stats, prev1, prev2, settings.goalPercent, fmt) }
-        item { DailyCard(stats, ym, today, isCurrent, fmt) }
-        item { BudgetCard(month, stats, categories, budgets, fmt, onPlan = { onPlan(month) }) }
+    val scoped = remember(entries, accFilter) {
+        if (accFilter < 0L) entries else entries.filter { it.accountId == accFilter || it.toAccountId == accFilter }
     }
-}
+    val stats = remember(month, scoped, accMap) { Stats.compute(month, scoped, accMap) }
+    val planned = remember(month, budgets) { budgets.filter { it.monthKey == month }.associate { it.categoryId to it.amount } }
+    val expenseCats = remember(categories) { categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived } }
+    val totalBudget = remember(planned, expenseCats) { expenseCats.sumOf { planned[it.id] ?: 0L } }
+    val incomeCats = remember(categories) { categories.filter { it.kind == CategoryKind.INCOME } }
 
-@Composable
-private fun IncomeCard(s: MonthStats, prev1: MonthStats, prev2: MonthStats, goal: Int, fmt: (Long) -> String) {
-    val p = LocalPalette.current
-    KCard {
-        Text("Income received this month", fontSize = 13.sp, color = p.muted)
-        Text(fmt(s.income), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = p.text)
-        if (s.income == 0L) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Add your salary and other money received with the + button, then choose Income at the top.",
-                fontSize = 13.sp, color = p.faint
-            )
-            if (s.spent > 0L) {
-                Spacer(Modifier.height(8.dp))
-                Text("Spent so far: ${fmt(s.spent)}", fontSize = 14.sp, color = p.spend)
-            }
-        } else {
-            Spacer(Modifier.height(14.dp))
-            SplitBar(listOf(s.spent to p.spend, s.invested to p.invest, s.saved.coerceAtLeast(0L) to p.saved))
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SplitStat("Spent", s.spent, s.income, p.spend, fmt, Modifier.weight(1f))
-                SplitStat("Invested", s.invested, s.income, p.invest, fmt, Modifier.weight(1f))
-                SplitStat("Saved in bank", s.saved, s.income, p.saved, fmt, Modifier.weight(1f))
-            }
-            HorizontalDivider(Modifier.padding(vertical = 14.dp), color = p.line)
-            val pct = s.keptPercent ?: 0
-            val onTrack = pct >= goal
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Saved + invested", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.text)
-                    val history = listOfNotNull(
-                        prev1.keptPercent?.let { "${Stats.shortLabel(prev1.monthKey)} $it%" },
-                        prev2.keptPercent?.let { "${Stats.shortLabel(prev2.monthKey)} $it%" }
-                    ).joinToString(" · ")
-                    if (history.isNotEmpty()) Text(history, fontSize = 12.sp, color = p.faint)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        "${fmt(s.kept)} · $pct%",
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = if (onTrack) p.income else p.warn
-                    )
-                    Text(
-                        if (onTrack) "Goal $goal% · on track" else "Goal $goal% · below goal",
-                        fontSize = 11.sp, color = if (onTrack) p.income else p.warn
-                    )
-                }
-            }
-        }
+    val income = stats.income
+    val spent = stats.spent
+    val saved = stats.saved
+    val remaining = if (totalBudget > 0L) totalBudget - spent else income - spent
+    val keptPct = stats.keptPercent
+    val goal = settings.goalPercent
+
+    val ringBase = if (totalBudget > 0L) totalBudget else income
+    val spentPct = when {
+        ringBase > 0L -> spent * 100.0 / ringBase
+        spent > 0L -> 100.0
+        else -> 0.0
     }
-}
-
-@Composable
-private fun SplitStat(label: String, value: Long, total: Long, color: Color, fmt: (Long) -> String, modifier: Modifier) {
-    val p = LocalPalette.current
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
-            Spacer(Modifier.width(6.dp))
-            Text(label, fontSize = 12.sp, color = p.muted, maxLines = 1)
-        }
-        Text(fmt(value), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (value < 0L) p.spend else p.text)
-        val pct = if (total > 0L) ((value * 100.0) / total).roundToInt() else 0
-        Text("$pct% of income", fontSize = 11.sp, color = p.faint)
+    val spentColor = when {
+        spentPct > 100.0 -> p.danger
+        spentPct >= 80.0 -> p.warn
+        else -> p.income
     }
-}
 
-@Composable
-private fun DailyCard(s: MonthStats, ym: YearMonth, today: LocalDate, isCurrent: Boolean, fmt: (Long) -> String) {
-    val p = LocalPalette.current
-    val daysCounted = if (isCurrent) today.dayOfMonth else ym.lengthOfMonth()
-    val average = if (daysCounted > 0) s.spent / daysCounted else 0L
-    val mon = Stats.shortLabel(ym.year * 100 + ym.monthValue)
-    KCard {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                "Daily spending", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.text,
-                modifier = Modifier.weight(1f)
-            )
-            Text("average ${fmt(average)} a day", fontSize = 12.sp, color = p.faint)
-        }
-        Spacer(Modifier.height(12.dp))
-        DayBars(
-            values = s.dailySpend,
-            color = p.spend,
-            highlightIndex = if (isCurrent) today.dayOfMonth - 1 else -1,
-            futureFrom = if (isCurrent) today.dayOfMonth else Int.MAX_VALUE
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        KoshTopBar(
+            navigation = { TopBarMenu(onMenu) },
+            title = {
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(6.dp)).clickable { monthMenu = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(Stats.titleLabel(month), fontSize = 20.sp, fontWeight = FontWeight.Medium, color = p.onAccent)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose month", tint = p.onAccent)
+                    }
+                    DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                        val now = Stats.monthKey(LocalDate.now())
+                        for (i in 2 downTo -23) {
+                            val key = Stats.shift(now, i)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        Stats.titleLabel(key),
+                                        color = if (key == month) p.accent else p.text,
+                                        fontWeight = if (key == month) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    vm.setMonth(key)
+                                    monthMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            actions = {
+                IconButton(onClick = onSearch) {
+                    Icon(Icons.Filled.Search, contentDescription = "Search", tint = p.onAccent)
+                }
+            }
         )
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("1 $mon", fontSize = 11.sp, color = p.faint, modifier = Modifier.weight(1f))
-            Text("${ym.lengthOfMonth()} $mon", fontSize = 11.sp, color = p.faint)
-        }
-        if (isCurrent && s.spent > 0L && s.income > 0L) {
-            val projected = s.spent + average * (ym.lengthOfMonth() - today.dayOfMonth)
-            val left = s.income - projected - s.invested
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "At this pace: about ${fmt(projected)} spent by ${ym.lengthOfMonth()} $mon, " +
-                    "leaving ${fmt(left)} saved in bank.",
-                fontSize = 12.sp, color = p.muted
-            )
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    DonutRing(
+                        fraction = if (income > 0L) (saved.toFloat() / income.toFloat()) else 0f,
+                        color = p.income, diameter = 158.dp, thickness = 14.dp
+                    ) {
+                        Text("Saving", fontSize = 13.sp, color = p.muted)
+                        Text(fmt(saved), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (saved < 0L) p.danger else p.text, textAlign = TextAlign.Center)
+                        Text(
+                            if (income > 0L) "${((saved * 100.0) / income).roundToInt()}% of income" else "no income yet",
+                            fontSize = 11.sp, color = p.faint
+                        )
+                    }
+                    DonutRing(fraction = (spentPct / 100.0).toFloat(), color = spentColor, diameter = 158.dp, thickness = 14.dp) {
+                        Text(if (spentPct > 100.0) "Overspent" else "Spent", fontSize = 13.sp, color = p.muted)
+                        Text(String.format(Locale.ENGLISH, "%.0f%%", spentPct), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = spentColor)
+                        Text(fmt(spent), fontSize = 12.sp, color = p.faint)
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TileRow(
+                        "Income spent", if (income > 0L) String.format(Locale.ENGLISH, "%.2f %%", spent * 100.0 / income) else "—",
+                        "Remaining to spend", fmt(remaining), rightColor = if (remaining < 0L) p.danger else Color.Unspecified
+                    )
+                    TileRow("Net Disposable Income", fmt(income), "Provisional balance", fmt(stats.kept), rightColor = if (stats.kept < 0L) p.danger else Color.Unspecified)
+                    TileRow("Total Expenditure", fmt(spent), "Total budgeted", fmt(totalBudget))
+                    TileRow(
+                        "Invested", fmt(stats.invested),
+                        "Saved + invested", if (keptPct != null) "$keptPct% · goal $goal%" else "—",
+                        rightColor = if (keptPct == null) Color.Unspecified else if (keptPct >= goal) p.income else p.warn
+                    )
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { sortBySpent = !sortBySpent }) {
+                        Text(if (sortBySpent) "Sort: most spent" else "Sort: default", color = p.accent, fontSize = 13.sp)
+                    }
+                    TextButton(onClick = { compact = !compact }) {
+                        Text(if (compact) "Compact" else "Detailed", color = p.accent, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        TextButton(onClick = { accMenu = true }) {
+                            Text(
+                                accounts.firstOrNull { it.id == accFilter }?.name ?: "All accounts",
+                                color = p.accent, fontSize = 13.sp, maxLines = 1
+                            )
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = p.accent)
+                        }
+                        DropdownMenu(expanded = accMenu, onDismissRequest = { accMenu = false }) {
+                            DropdownMenuItem(text = { Text("All accounts", color = p.text) }, onClick = { accFilter = -1L; accMenu = false })
+                            for (a in accounts.filter { !it.archived }) {
+                                DropdownMenuItem(text = { Text(a.name, color = p.text) }, onClick = { accFilter = a.id; accMenu = false })
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Money received
+            item {
+                SectionCard(
+                    title = "Net Disposable Income", amount = fmt(income), amountColor = p.income, open = incomeOpen,
+                    onToggle = { incomeOpen = !incomeOpen }, onAdd = { onAdd(EntryType.INCOME, 0L) }
+                ) {
+                    val rows = incomeCats.filter { (stats.incomeByCategory[it.id] ?: 0L) > 0L }
+                        .sortedByDescending { stats.incomeByCategory[it.id] ?: 0L }
+                    if (rows.isEmpty()) {
+                        Text(
+                            "No income received in this month yet. Tap + to add salary or any other money received.",
+                            fontSize = 13.sp, color = p.faint, modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                    for (c in rows) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onOpenDetail("income", c.id.toString()) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Avatar(c.name, size = 36.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(c.name, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
+                            Text(fmt(stats.incomeByCategory[c.id] ?: 0L), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.income)
+                        }
+                    }
+                }
+            }
+
+            // Spending
+            item {
+                SectionCard(
+                    title = "Total Expenditure", amount = fmt(spent), amountColor = p.text, open = spendOpen,
+                    onToggle = { spendOpen = !spendOpen }, onAdd = { onAdd(EntryType.EXPENSE, 0L) },
+                    belowHeader = { BudgetBar(spent, totalBudget, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }
+                ) {
+                    val groups = expenseCats.groupBy { it.groupName }.entries.toList().let { list ->
+                        if (sortBySpent) list.sortedByDescending { e -> e.value.sumOf { stats.spentByCategory[it.id] ?: 0L } } else list
+                    }
+                    for ((name, cats) in groups) {
+                        val gSpent = cats.sumOf { stats.spentByCategory[it.id] ?: 0L }
+                        val gPlanned = cats.sumOf { planned[it.id] ?: 0L }
+                        GroupBlock(
+                            name = name, spent = gSpent, planned = gPlanned, fmt = fmt,
+                            onOpen = { onOpenDetail("group", name) },
+                            onAdd = { onAdd(EntryType.EXPENSE, cats.firstOrNull()?.id ?: 0L) }
+                        ) {
+                            if (!compact) {
+                                for (c in cats) {
+                                    val cs = stats.spentByCategory[c.id] ?: 0L
+                                    val cp = planned[c.id] ?: 0L
+                                    if (cs > 0L || cp > 0L) {
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable { onOpenDetail("cat", c.id.toString()) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(c.name, fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
+                                            Text(
+                                                if (cp > 0L) "${fmt(cs)} / ${fmt(cp)}" else fmt(cs),
+                                                fontSize = 13.sp, color = if (cp > 0L && cs > cp) p.danger else p.text
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Saved and invested
+            item {
+                val investedBy = remember(scoped, month, accMap) {
+                    val m = LinkedHashMap<Long, Long>()
+                    for (e in scoped) {
+                        if (e.monthKey != month || e.type != EntryType.TRANSFER) continue
+                        val to = e.toAccountId?.let { accMap[it] } ?: continue
+                        if (to.type == AccountType.INVEST && accMap[e.accountId]?.type != AccountType.INVEST) {
+                            m[to.id] = (m[to.id] ?: 0L) + e.amount
+                        }
+                    }
+                    m
+                }
+                SectionCard(
+                    title = "Savings & investments", amount = fmt(stats.kept), amountColor = p.text, open = true,
+                    onToggle = null, onAdd = null
+                ) {
+                    InfoRow("Saved in bank", fmt(saved), if (saved < 0L) p.danger else p.income)
+                    InfoRow("Invested", fmt(stats.invested), p.invest)
+                    for ((id, amt) in investedBy) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            Text("• " + (accMap[id]?.name ?: "Investment"), fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
+                            Text(fmt(amt), fontSize = 13.sp, color = p.muted)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BudgetCard(
-    month: Int,
-    stats: MonthStats,
-    categories: List<Category>,
-    budgets: List<Budget>,
-    fmt: (Long) -> String,
-    onPlan: () -> Unit
+private fun TileRow(l1: String, v1: String, l2: String, v2: String, rightColor: Color = Color.Unspecified, leftColor: Color = Color.Unspecified) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatTile(l1, v1, Modifier.weight(1f), leftColor)
+        StatTile(l2, v2, Modifier.weight(1f), rightColor)
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, color: Color) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+/** A rounded block with a header (title, amount, arrow, +) and a body that folds away. */
+@Composable
+private fun SectionCard(
+    title: String,
+    amount: String,
+    amountColor: Color,
+    open: Boolean,
+    onToggle: (() -> Unit)?,
+    onAdd: (() -> Unit)?,
+    belowHeader: @Composable () -> Unit = {},
+    body: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalPalette.current
-    val planned = budgets.filter { it.monthKey == month }.associate { it.categoryId to it.amount }
-    val groups = categories.filter { it.kind == CategoryKind.EXPENSE }.groupBy { it.groupName }
-    val totalPlanned = planned.values.sum()
-    KCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Budget", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.text,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onPlan) {
-                Text("Plan budget", color = p.accent, fontWeight = FontWeight.SemiBold)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.surface)) {
+        Row(
+            Modifier.fillMaxWidth().let { if (onToggle != null) it.clickable(onClick = onToggle) else it }
+                .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
+                Text(amount, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = amountColor)
             }
-        }
-        if (totalPlanned == 0L) {
-            Text(
-                "No budget planned for this month yet. Tap Plan budget to set a limit for each category.",
-                fontSize = 13.sp, color = p.faint
-            )
-        } else {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(fmt(stats.spent), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = p.text)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "spent of ${fmt(totalPlanned)}", fontSize = 13.sp, color = p.muted,
-                    modifier = Modifier.padding(bottom = 3.dp)
+            if (onToggle != null) {
+                Icon(
+                    if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (open) "Collapse" else "Expand", tint = p.muted
                 )
+                Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            ProgressBar(stats.spent.toFloat() / totalPlanned.toFloat(), barColor(stats.spent, totalPlanned), height = 8.dp)
+            if (onAdd != null) PlusBox(onClick = onAdd)
+        }
+        belowHeader()
+        if (open) {
+            Spacer(Modifier.height(4.dp))
+            body()
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun GroupBlock(
+    name: String,
+    spent: Long,
+    planned: Long,
+    fmt: (Long) -> String,
+    onOpen: () -> Unit,
+    onAdd: () -> Unit,
+    detail: @Composable ColumnScope.() -> Unit
+) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        HorizontalDivider(color = p.line)
+        Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 4.dp, top = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.weight(1f))
+                PlainPlus(onClick = onAdd)
+            }
+            Row(Modifier.fillMaxWidth().padding(end = 10.dp)) {
+                Mini("Spent", fmt(spent), Modifier.weight(1f))
+                Mini("Planned", fmt(planned), Modifier.weight(1f))
+                Mini("Remaining", fmt(planned - spent), Modifier.weight(1f), if (planned > 0L && spent > planned) p.danger else Color.Unspecified)
+            }
+            Spacer(Modifier.height(8.dp))
+            BudgetBar(spent, planned, Modifier.padding(end = 10.dp))
             Spacer(Modifier.height(6.dp))
-            Text(
-                if (totalPlanned >= stats.spent) "${fmt(totalPlanned - stats.spent)} left"
-                else "Over by ${fmt(stats.spent - totalPlanned)}",
-                fontSize = 12.sp,
-                color = if (totalPlanned >= stats.spent) p.muted else p.spend
-            )
-            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = p.line)
-            for ((name, cats) in groups) {
-                val gPlanned = cats.sumOf { planned[it.id] ?: 0L }
-                val gSpent = cats.sumOf { stats.spentByCategory[it.id] ?: 0L }
-                if (gPlanned > 0L || gSpent > 0L) {
-                    GroupRow(name, gSpent, gPlanned, fmt)
-                }
-            }
         }
+        detail()
     }
 }
 
 @Composable
-private fun barColor(spent: Long, planned: Long): Color {
+private fun Mini(label: String, value: String, modifier: Modifier, color: Color = Color.Unspecified) {
     val p = LocalPalette.current
-    return when {
-        planned <= 0L -> p.spend
-        spent > planned -> p.spend
-        spent * 10 >= planned * 9 -> p.warn
-        else -> p.accent
-    }
-}
-
-@Composable
-private fun GroupRow(name: String, spent: Long, planned: Long, fmt: (Long) -> String) {
-    val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.text,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                if (planned > 0L) "${fmt(spent)} / ${fmt(planned)}" else fmt(spent),
-                fontSize = 13.sp, color = p.muted
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        ProgressBar(if (planned > 0L) spent.toFloat() / planned.toFloat() else 1f, barColor(spent, planned))
-        Spacer(Modifier.height(4.dp))
-        val status = when {
-            planned <= 0L -> "No budget set"
-            spent > planned -> "Over by ${fmt(spent - planned)}"
-            spent * 10 >= planned * 9 -> "${fmt(planned - spent)} left · close to limit"
-            else -> "${fmt(planned - spent)} left"
-        }
-        val statusColor = when {
-            planned <= 0L || spent > planned -> p.spend
-            spent * 10 >= planned * 9 -> p.warn
-            else -> p.faint
-        }
-        Text(status, fontSize = 12.sp, color = statusColor)
+    Column(modifier) {
+        Text(label, fontSize = 11.sp, color = p.faint)
+        Text(value, fontSize = 14.sp, color = if (color == Color.Unspecified) p.text else color, maxLines = 1)
     }
 }

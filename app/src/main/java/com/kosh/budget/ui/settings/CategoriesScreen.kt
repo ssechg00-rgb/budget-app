@@ -128,7 +128,7 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryDialog(
+fun CategoryDialog(
     category: Category?,
     kind: String,
     groups: List<String>,

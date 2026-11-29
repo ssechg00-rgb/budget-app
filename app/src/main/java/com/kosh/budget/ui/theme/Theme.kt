@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.kosh.budget.data.AppSettings
+import com.kosh.budget.domain.Money
 
 /** App colours for the current theme. Read with LocalPalette.current. */
 data class Palette(
@@ -25,14 +28,21 @@ data class Palette(
     val invest: Color,
     val saved: Color,
     val warn: Color,
+    val danger: Color,
     val accent: Color,
-    val onAccent: Color
+    val onAccent: Color,
+    /** Top app bar colour and the slightly darker strip behind the status bar. */
+    val header: Color,
+    val headerStatus: Color,
+    /** The round + button in the middle of the bottom bar. */
+    val fab: Color
 )
 
 object Accents {
-    val keys = listOf("periwinkle", "teal", "saffron", "rose", "green")
+    val keys = listOf("purple", "periwinkle", "teal", "saffron", "rose", "green")
 
     fun name(key: String): String = when (key) {
+        "purple" -> "Purple"
         "teal" -> "Teal"
         "saffron" -> "Saffron"
         "rose" -> "Rose"
@@ -41,81 +51,113 @@ object Accents {
     }
 
     fun dark(key: String): Color = when (key) {
+        "purple" -> Color(0xFFA98FE8)
         "teal" -> Color(0xFF4FD1C5)
         "saffron" -> Color(0xFFF5B547)
         "rose" -> Color(0xFFF48FB1)
         "green" -> Color(0xFF7BD88F)
-        else -> Color(0xFF8EA2FF)
+        "periwinkle" -> Color(0xFF8EA2FF)
+        else -> Color(0xFFA98FE8)
     }
 
     fun light(key: String): Color = when (key) {
+        "purple" -> Color(0xFF7456CF)
         "teal" -> Color(0xFF0F766E)
         "saffron" -> Color(0xFFA15C00)
         "rose" -> Color(0xFFBE185D)
         "green" -> Color(0xFF2F7D3B)
-        else -> Color(0xFF4A5BD9)
+        "periwinkle" -> Color(0xFF4A5BD9)
+        else -> Color(0xFF7456CF)
     }
 }
 
-fun paletteFor(mode: String, accentKey: String): Palette = when (mode) {
-    "light" -> Palette(
-        isDark = false,
-        bg = Color(0xFFEEF0F7),
-        surface = Color(0xFFFFFFFF),
-        surface2 = Color(0xFFE6E9F3),
-        line = Color(0xFFE1E4EE),
-        text = Color(0xFF161A2E),
-        muted = Color(0xFF4E546C),
-        faint = Color(0xFF646A88),
-        income = Color(0xFF0B7A5A),
-        spend = Color(0xFFB3380A),
-        invest = Color(0xFF4A5BD9),
-        saved = Color(0xFF1FA37C),
-        warn = Color(0xFFA15C00),
-        accent = Accents.light(accentKey),
-        onAccent = Color(0xFFFFFFFF)
-    )
-    "black" -> Palette(
-        isDark = true,
-        bg = Color(0xFF000000),
-        surface = Color(0xFF111216),
-        surface2 = Color(0xFF1B1D24),
-        line = Color(0xFF25272F),
-        text = Color(0xFFF1F2F6),
-        muted = Color(0xFFA6A9B5),
-        faint = Color(0xFF8A8E9C),
-        income = Color(0xFF5DD6B0),
-        spend = Color(0xFFFF8A65),
-        invest = Color(0xFF8EA2FF),
-        saved = Color(0xFF5DD6B0),
-        warn = Color(0xFFF5B547),
-        accent = Accents.dark(accentKey),
-        onAccent = Color(0xFF0E1220)
-    )
-    else -> Palette(
-        isDark = true,
-        bg = Color(0xFF0E1220),
-        surface = Color(0xFF171B2E),
-        surface2 = Color(0xFF232845),
-        line = Color(0xFF262B45),
-        text = Color(0xFFECEEF7),
-        muted = Color(0xFFA3A9C2),
-        faint = Color(0xFF8389A6),
-        income = Color(0xFF5DD6B0),
-        spend = Color(0xFFFF8A65),
-        invest = Color(0xFF8EA2FF),
-        saved = Color(0xFF5DD6B0),
-        warn = Color(0xFFF5B547),
-        accent = Accents.dark(accentKey),
-        onAccent = Color(0xFF0E1220)
-    )
+private val fabColor = Color(0xFFFFB83D)
+
+private fun onAccentFor(c: Color): Color = if (c.luminance() > 0.45f) Color(0xFF14152A) else Color(0xFFFFFFFF)
+
+fun paletteFor(mode: String, accentKey: String): Palette {
+    val dark = mode != "light"
+    val accent = if (dark) Accents.dark(accentKey) else Accents.light(accentKey)
+    val header = accent
+    val status = lerp(accent, Color.Black, 0.14f)
+    return when (mode) {
+        "light" -> Palette(
+            isDark = false,
+            bg = Color(0xFFF1F0F8),
+            surface = Color(0xFFFFFFFF),
+            surface2 = Color(0xFFE9E7F5),
+            line = Color(0xFFE0DDF0),
+            text = Color(0xFF1B1A2E),
+            muted = Color(0xFF55546E),
+            faint = Color(0xFF6E6D88),
+            income = Color(0xFF2E8B3E),
+            spend = Color(0xFFD35400),
+            invest = Color(0xFF4A5BD9),
+            saved = Color(0xFF2E8B3E),
+            warn = Color(0xFF9A7B00),
+            danger = Color(0xFFC62300),
+            accent = accent,
+            onAccent = onAccentFor(accent),
+            header = header,
+            headerStatus = status,
+            fab = fabColor
+        )
+        "black" -> Palette(
+            isDark = true,
+            bg = Color(0xFF000000),
+            surface = Color(0xFF15162B),
+            surface2 = Color(0xFF23254A),
+            line = Color(0xFF2A2C52),
+            text = Color(0xFFF4F5FB),
+            muted = Color(0xFFB9BBD3),
+            faint = Color(0xFF9496B3),
+            income = Color(0xFF66D45E),
+            spend = Color(0xFFFF7A1A),
+            invest = Color(0xFF8EA2FF),
+            saved = Color(0xFF66D45E),
+            warn = Color(0xFFFFEE77),
+            danger = Color(0xFFDD2600),
+            accent = accent,
+            onAccent = onAccentFor(accent),
+            header = header,
+            headerStatus = status,
+            fab = fabColor
+        )
+        else -> Palette(
+            isDark = true,
+            bg = Color(0xFF1A1A2E),
+            surface = Color(0xFF2E3055),
+            surface2 = Color(0xFF3B3E68),
+            line = Color(0xFF3C3F68),
+            text = Color(0xFFF4F5FB),
+            muted = Color(0xFFB9BBD3),
+            faint = Color(0xFF9496B3),
+            income = Color(0xFF66D45E),
+            spend = Color(0xFFFF7A1A),
+            invest = Color(0xFF8EA2FF),
+            saved = Color(0xFF66D45E),
+            warn = Color(0xFFFFEE77),
+            danger = Color(0xFFDD2600),
+            accent = accent,
+            onAccent = onAccentFor(accent),
+            header = header,
+            headerStatus = status,
+            fab = fabColor
+        )
+    }
 }
 
-val LocalPalette = staticCompositionLocalOf { paletteFor("dark", "periwinkle") }
+val LocalPalette = staticCompositionLocalOf { paletteFor("dark", "purple") }
+
+/** Changes whenever the number format or decimals setting changes, so every screen redraws its amounts. */
+val LocalMoneyFormat = staticCompositionLocalOf { 0 }
 
 @Composable
 fun KoshTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
+    Money.alwaysDecimals = settings.showDecimals
+    Money.indian = settings.numberFormat == "indian"
+    val moneyCode = (if (Money.indian) 1 else 0) + (if (settings.showDecimals) 2 else 0)
     val mode = when (settings.theme) {
         "light", "dark", "black" -> settings.theme
         else -> if (systemDark) "dark" else "light"
@@ -166,7 +208,7 @@ fun KoshTheme(settings: AppSettings, content: @Composable () -> Unit) {
             surfaceContainerHighest = p.surface2
         )
     }
-    CompositionLocalProvider(LocalPalette provides p) {
+    CompositionLocalProvider(LocalPalette provides p, LocalMoneyFormat provides moneyCode) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

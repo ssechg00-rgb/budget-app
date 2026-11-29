@@ -22,6 +22,38 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun getEntry(id: Long): Entry? = db.entryDao().get(id)
 
+    suspend fun accountsSnapshot(): List<Account> = db.accountDao().getAll()
+
+    suspend fun categoriesSnapshot(): List<Category> = db.categoryDao().getAll()
+
+    suspend fun entriesSnapshot(): List<Entry> = db.entryDao().getAll()
+
+    /** Adds imported entries, removes the ones they replace, and optionally corrects an account's balance. One step. */
+    suspend fun importBatch(deleteIds: List<Long>, entries: List<Entry>, accountUpdate: Account?) {
+        db.withTransaction {
+            for (id in deleteIds) db.entryDao().delete(id)
+            db.entryDao().insertAll(entries)
+            if (accountUpdate != null) db.accountDao().update(accountUpdate)
+        }
+    }
+
+    /** Puts back an entry that was just deleted (the Undo button). */
+    suspend fun restoreEntry(entry: Entry) {
+        db.entryDao().insert(entry)
+    }
+
+    /** Deletes everything and starts again with the default accounts and categories. */
+    suspend fun resetAll() {
+        db.withTransaction {
+            db.budgetDao().deleteAll()
+            db.entryDao().deleteAll()
+            db.categoryDao().deleteAll()
+            db.accountDao().deleteAll()
+            db.accountDao().insertAll(Seed.accounts(LocalDate.now()))
+            db.categoryDao().insertAll(Seed.categories())
+        }
+    }
+
     suspend fun saveEntry(entry: Entry) {
         if (entry.id == 0L) db.entryDao().insert(entry) else db.entryDao().update(entry)
     }

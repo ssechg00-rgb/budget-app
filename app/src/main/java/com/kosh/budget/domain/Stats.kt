@@ -44,7 +44,12 @@ object Stats {
         return ym.year * 100 + ym.monthValue
     }
 
+    private val titleFormat = DateTimeFormatter.ofPattern("MMMM ''yy", Locale.ENGLISH)
+
     fun label(key: Int): String = monthOf(key).format(monthFormat)
+
+    /** October '26 */
+    fun titleLabel(key: Int): String = monthOf(key).format(titleFormat)
 
     fun shortLabel(key: Int): String = monthOf(key).format(shortFormat)
 

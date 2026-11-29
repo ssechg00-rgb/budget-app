@@ -6,6 +6,17 @@ import kotlin.math.abs
 
 /** All money is stored as whole paise (Long) to avoid rounding errors. */
 object Money {
+    /** When true, amounts always show two decimals (₹1,205.00). Set from the app settings. */
+    @Volatile
+    var alwaysDecimals: Boolean = false
+
+    /** True for ₹1,23,456 style grouping. Set from the app settings. */
+    @Volatile
+    var indian: Boolean = false
+
+    /** Amount in the format chosen in Settings. */
+    fun fmt(paise: Long): String = format(paise, indian)
+
     private fun group(n: Long, indian: Boolean): String {
         val s = n.toString()
         if (s.length <= 3) return s
@@ -27,7 +38,7 @@ object Money {
         val a = abs(paise)
         val rupees = a / 100
         val p = a % 100
-        val decimals = if (p != 0L) "." + p.toString().padStart(2, '0') else ""
+        val decimals = if (p != 0L || alwaysDecimals) "." + p.toString().padStart(2, '0') else ""
         val body = "₹" + group(rupees, indian) + decimals
         return if (negative) "−$body" else body
     }

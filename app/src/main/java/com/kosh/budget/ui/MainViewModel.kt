@@ -12,13 +12,18 @@ import com.kosh.budget.data.Budget
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.Entry
 import com.kosh.budget.domain.Stats
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+/** A statement or SMS text waiting to be imported. [text] is set for pasted or shared messages. */
+class PickedFile(val name: String, val bytes: ByteArray, val text: String? = null)
 
 class MainViewModel(private val app: KoshApp) : ViewModel() {
     private val repo = app.repository
@@ -32,8 +37,55 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
     private val _month = MutableStateFlow(Stats.monthKey(LocalDate.now()))
     val month: StateFlow<Int> = _month.asStateFlow()
 
+    private val _pending = MutableStateFlow<PickedFile?>(null)
+
+    /** A file shared into Kosh (or picked) that the import screen should open. */
+    val pendingFile: StateFlow<PickedFile?> = _pending.asStateFlow()
+
+    private val _deleted = MutableSharedFlow<Entry>(extraBufferCapacity = 4)
+
+    /** Emits each entry right after it is deleted, so the screen can offer Undo. */
+    val deleted: SharedFlow<Entry> = _deleted
+
     init {
         viewModelScope.launch { repo.seedIfEmpty() }
+    }
+
+    fun offerFile(file: PickedFile) {
+        _pending.value = file
+    }
+
+    fun clearPending() {
+        _pending.value = null
+    }
+
+    fun setMonth(key: Int) {
+        _month.value = key
+    }
+
+    /** Copies the budget of [from] into the next month. [done] gets the number of categories copied. */
+    fun cloneBudget(from: Int, done: (Int) -> Unit) {
+        viewModelScope.launch {
+            val source = repo.budgetsFor(from)
+            repo.saveBudgets(Stats.shift(from, 1), source.associate { it.categoryId to it.amount })
+            done(source.size)
+        }
+    }
+
+    fun deleteBudget(monthKey: Int) {
+        viewModelScope.launch { repo.saveBudgets(monthKey, emptyMap()) }
+    }
+
+    fun restoreEntry(entry: Entry) {
+        viewModelScope.launch { repo.restoreEntry(entry) }
+    }
+
+    fun resetAll(done: () -> Unit) {
+        viewModelScope.launch {
+            repo.resetAll()
+            app.rules.clear()
+            done()
+        }
     }
 
     fun shiftMonth(delta: Int) {
@@ -57,7 +109,9 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
 
     fun deleteEntry(id: Long, done: () -> Unit) {
         viewModelScope.launch {
+            val old = repo.getEntry(id)
             repo.deleteEntry(id)
+            if (old != null) _deleted.tryEmit(old)
             done()
         }
     }
@@ -92,7 +146,16 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
     suspend fun importJson(text: String) {
         val data = repo.importJson(text)
         val restored = data.settings
-        if (restored != null) app.settings.update { restored }
+        if (restored != null) {
+            app.settings.update { cur ->
+                restored.copy(
+                    fingerprintLock = cur.fingerprintLock,
+                    pinLock = cur.pinLock,
+                    lockTimeoutSec = cur.lockTimeoutSec,
+                    blockScreenshots = cur.blockScreenshots
+                )
+            }
+        }
     }
 
     companion object {
