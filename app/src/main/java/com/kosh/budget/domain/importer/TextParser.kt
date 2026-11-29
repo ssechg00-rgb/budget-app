@@ -63,7 +63,71 @@ object TextParser {
         return RawTxn(date, amount, debit, text, balance)
     }
 
+    private val terminator = Regex("""(?i)^chq(ue)?\.?\s*(no\.?)?\s*:""")
+    private val stampDate = Regex("""\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b""")
+
+    /**
+     * Passbooks such as Canara's print the date in the middle of an entry's text, so some of the description sits
+     * above the date line and some below. Every entry ends with a "Chq:" line, which tells us where one entry stops.
+     */
+    private fun parseTerminated(lines: List<String>, accountIsCard: Boolean): ParseResult {
+        val raws = ArrayList<RawTxn>()
+        var opening: Long? = null
+        val before = ArrayList<String>()
+        val after = ArrayList<String>()
+        var date: LocalDate? = null
+        var rest = ""
+
+        fun finish() {
+            val d = date ?: return
+            val r = build(d, rest, accountIsCard)
+            if (r != null) {
+                val text = (before + Amounts.strip(rest, Amounts.find(rest)) + after).joinToString(" ")
+                raws.add(r.copy(description = clean(text.replace(stampDate, " "))))
+            }
+            before.clear()
+            after.clear()
+            date = null
+        }
+
+        for (line in lines) {
+            val ln = line.replace(' ', ' ').replace(Regex("""\s+"""), " ").trim()
+            if (ln.isEmpty()) continue
+            if (terminator.containsMatchIn(ln)) {
+                finish()
+                before.clear()
+                continue
+            }
+            if (opening == null && openingLine.containsMatchIn(ln)) {
+                val a = Amounts.find(ln)
+                if (a.isNotEmpty()) opening = a.last().value
+                continue
+            }
+            if (headerLine.containsMatchIn(ln)) {
+                if (raws.isEmpty() && date == null) before.clear()
+                continue
+            }
+            if (footer.containsMatchIn(ln)) continue
+            val lead = DateParse.findLeading(ln)
+            if (lead != null && Amounts.find(ln.substring(lead.second)).isNotEmpty()) {
+                if (date != null) finish()
+                date = lead.first
+                var r = ln.substring(lead.second).trim()
+                val second = DateParse.findLeading(r)
+                if (second != null) r = r.substring(second.second).trim()
+                rest = r
+            } else if (date == null) {
+                before.add(ln)
+            } else {
+                after.add(ln)
+            }
+        }
+        finish()
+        return Resolve.finish(raws, opening)
+    }
+
     fun parse(lines: List<String>, accountIsCard: Boolean): ParseResult {
+        if (lines.count { terminator.containsMatchIn(it.trim()) } >= 3) return parseTerminated(lines, accountIsCard)
         val raws = ArrayList<RawTxn>()
         var opening: Long? = null
         var pendingDate: LocalDate? = null

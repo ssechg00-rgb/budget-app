@@ -14,6 +14,7 @@ import com.kosh.budget.data.Entry
 import com.kosh.budget.data.EntryType
 import com.kosh.budget.domain.Stats
 import com.kosh.budget.domain.importer.AccountGuess
+import com.kosh.budget.domain.importer.HolderName
 import com.kosh.budget.domain.importer.Categoriser
 import com.kosh.budget.domain.importer.Dedupe
 import com.kosh.budget.domain.importer.Extracted
@@ -183,7 +184,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     private fun targetAccount(): Account? = accountList.firstOrNull { it.id == _target.value }
 
     private fun makeRow(i: Int, t: ParsedTxn, target: Account, dup: Long?): ImportRow {
-        val s = Categoriser.suggest(t, target, accountList, categoryList, rules)
+        val s = Categoriser.suggest(t, target, accountList, categoryList, rules, HolderName.find(plainText))
         return ImportRow(
             id = i,
             txn = t,

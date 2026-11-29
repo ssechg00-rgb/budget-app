@@ -35,3 +35,20 @@ object AccountGuess {
         return if (tie) null else best
     }
 }
+
+/** The account holder's name from the top of a statement ("Name  PADMA PARAG  Product Code ..."). */
+object HolderName {
+    private val re = Regex("""(?im)(?:^|\s)((?:customer\s+|account\s+holder\s+)?name)\s*[:\-]?\s+([A-Za-z][A-Za-z.]*(?:\s[A-Za-z.]+){0,3}?)(?=\s{2,}|\s+(?:product|branch|ifsc|phone|mobile|address|customer|cust|account|a/c|pan|cif|email|joint|nominee|date|statement|code|id)\b|\s*$)""")
+    private val notPerson = Regex("""(?i)(branch|product|bank|scheme|nominee|joint|company|merchant|payee|beneficiary)\s*$""")
+
+    fun find(text: String): String? {
+        val head = text.take(2500)
+        for (m in re.findAll(head)) {
+            val before = head.substring(maxOf(0, m.range.first - 14), m.range.first + 1)
+            if (notPerson.containsMatchIn(before.trimEnd())) continue
+            val name = m.groupValues[2].trim()
+            if (name.count { it.isLetter() } >= 4) return name
+        }
+        return null
+    }
+}
