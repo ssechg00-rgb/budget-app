@@ -104,12 +104,41 @@ internal object Resolve {
             }
         }
 
+        // The balance on the 1st of the statement's last month: the running balance at the end of the last
+        // entry before the 1st, or worked back from the first entry when the statement starts on the 1st.
+        var monthStart: java.time.LocalDate? = null
+        var monthStartBalance: Long? = null
+        val cd = closingDate
+        if (cd != null) {
+            val first = cd.withDayOfMonth(1)
+            val chrono = if (ascending) (0 until n) else (n - 1 downTo 0)
+            var before: Long? = null
+            var firstAfter: Int? = null
+            for (i in chrono) {
+                val b = raws[i].balance ?: continue
+                if (raws[i].date.isBefore(first)) before = b else if (firstAfter == null) firstAfter = i
+            }
+            val fa = firstAfter
+            val startBal = when {
+                before != null -> before
+                fa != null && raws[fa].date == first -> {
+                    val b = raws[fa].balance!!
+                    if (dirs[fa] == true) b + raws[fa].amount else b - raws[fa].amount
+                }
+                else -> null
+            }
+            if (startBal != null) {
+                monthStart = first
+                monthStartBalance = startBal
+            }
+        }
+
         val txns = raws.mapIndexed { i, r ->
             ParsedTxn(r.date, r.amount, dirs[i] ?: true, r.description, r.balance, uncertain[i], proven[i])
         }
         val warnings = ArrayList<String>()
         val guessed = uncertain.count { it }
         if (guessed > 0) warnings.add("$guessed rows have a guessed direction (money in or out). Please check them.")
-        return ParseResult(txns, closingBalance, closingDate, reliable, warnings)
+        return ParseResult(txns, closingBalance, closingDate, reliable, warnings, monthStart, monthStartBalance)
     }
 }

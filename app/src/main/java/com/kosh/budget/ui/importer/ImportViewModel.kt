@@ -47,7 +47,8 @@ data class ImportRow(
     val remember: Boolean
 )
 
-data class BalanceOffer(val account: Account, val amount: Long, val date: LocalDate)
+/** [amount] is the account's balance at the start of [start]; [onFirst] when that is the 1st of a month. */
+data class BalanceOffer(val account: Account, val amount: Long, val start: LocalDate, val onFirst: Boolean)
 
 class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewModel() {
     sealed class Stage {
@@ -209,18 +210,21 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         val dup = Dedupe.match(existing, target.id, res.txns)
         _rows.value = res.txns.mapIndexed { i, t -> makeRow(i, t, target, dup[i]) }
         _result.value = res
-        _setBalance.value = balanceOffer() != null && res.balanceReliable
+        _setBalance.value = balanceOffer() != null && (res.balanceReliable || target.openingBalance == 0L)
     }
 
     fun balanceOffer(): BalanceOffer? {
         val res = _result.value ?: return null
         val target = targetAccount() ?: return null
-        val bal = res.closingBalance ?: return null
-        val date = res.closingDate ?: return null
         if (target.type == AccountType.CARD) return null
-        // An older statement may not move a balance you already set, but an account that never had one takes it.
-        if (date.toEpochDay() < target.openingDate - 1 && target.openingBalance != 0L) return null
-        return BalanceOffer(target, bal, date)
+        val closingDate = res.closingDate ?: return null
+        // A statement that ends before a balance you already set must not move it back; one that has never been set takes it.
+        if (closingDate.toEpochDay() < target.openingDate - 1 && target.openingBalance != 0L) return null
+        val ms = res.monthStart
+        val msBal = res.monthStartBalance
+        if (ms != null && msBal != null) return BalanceOffer(target, msBal, ms, true)
+        val bal = res.closingBalance ?: return null
+        return BalanceOffer(target, bal, closingDate.plusDays(1), false)
     }
 
     fun setSetBalance(on: Boolean) {
@@ -356,7 +360,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                 }
                 val offer = balanceOffer()
                 val update = if (_setBalance.value && offer != null) {
-                    offer.account.copy(openingBalance = offer.amount, openingDate = offer.date.toEpochDay() + 1)
+                    offer.account.copy(openingBalance = offer.amount, openingDate = offer.start.toEpochDay())
                 } else {
                     null
                 }

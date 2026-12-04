@@ -17,7 +17,10 @@ data class ParseResult(
     val closingBalance: Long? = null,
     val closingDate: LocalDate? = null,
     val balanceReliable: Boolean = false,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** The 1st of the statement's last month, and the balance at the start of that day (end of the day before). */
+    val monthStart: LocalDate? = null,
+    val monthStartBalance: Long? = null
 ) {
     companion object {
         val EMPTY = ParseResult(emptyList())

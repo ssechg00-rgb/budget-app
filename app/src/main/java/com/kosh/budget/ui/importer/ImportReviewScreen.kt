@@ -212,9 +212,14 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Match the balance to this statement", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+                                Text("Take the balance from this statement", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
                                 Text(
-                                    "${offer.account.name}: ${fmt(offer.amount)} on ${DateFmt.format(offer.date, "dd/MM/yyyy")}",
+                                    if (offer.onFirst) {
+                                        "${offer.account.name} on ${DateFmt.format(offer.start, "d MMM yyyy")}: ${fmt(offer.amount)} " +
+                                            "(end of ${DateFmt.format(offer.start.minusDays(1), "d MMM")})"
+                                    } else {
+                                        "${offer.account.name} at the end of ${DateFmt.format(offer.start.minusDays(1), "d MMM yyyy")}: ${fmt(offer.amount)}"
+                                    },
                                     fontSize = 12.sp, color = p.muted
                                 )
                             }
