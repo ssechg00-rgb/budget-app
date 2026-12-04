@@ -55,6 +55,7 @@ import com.kosh.budget.ui.importer.PasswordsScreen
 import com.kosh.budget.ui.insights.InsightsScreen
 import com.kosh.budget.ui.settings.CategoriesScreen
 import com.kosh.budget.ui.settings.SettingsScreen
+import com.kosh.budget.ui.report.ReportScreen
 import com.kosh.budget.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -128,6 +129,7 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
                 onImport = { fromDrawer { go("import") } },
                 onPasswords = { fromDrawer { go("passwords") } },
                 onInsight = { fromDrawer { tab("insights") } },
+                onReports = { fromDrawer { go("reports") } },
                 onTools = { fromDrawer { go("settings/0") } },
                 onSettings = { fromDrawer { go("settings/1") } }
             )
@@ -209,6 +211,7 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
                             onCategories = { go("categories") },
                             onImport = { go("import") },
                             onPasswords = { go("passwords") },
+                            onReports = { go("reports") },
                             startOnSettings = (entry.arguments?.getInt("tab") ?: 0) == 1
                         )
                     }
@@ -235,6 +238,9 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
                     }
                     composable("passwords") {
                         PasswordsScreen(app, vm, onBack = { nav.popBackStack() })
+                    }
+                    composable("reports") {
+                        ReportScreen(vm, onBack = { nav.popBackStack() })
                     }
                 }
                 if (onTab) {
@@ -439,6 +445,7 @@ private fun DrawerSheet(
     onImport: () -> Unit,
     onPasswords: () -> Unit,
     onInsight: () -> Unit,
+    onReports: () -> Unit,
     onTools: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -471,6 +478,7 @@ private fun DrawerSheet(
             DrawerItem("Categories", onClick = onCategories)
             DrawerItem("Financial Accounts", onClick = onAccounts)
             DrawerItem("Analytics", onClick = onInsight)
+            DrawerItem("Reports (monthly, yearly, PDF)", onClick = onReports)
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = p.line)
             DrawerItem("Import statement", onClick = onImport)
             DrawerItem("Statement passwords", onClick = onPasswords)

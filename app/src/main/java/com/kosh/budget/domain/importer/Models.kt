@@ -9,7 +9,11 @@ data class ParsedTxn(
     val description: String,
     val balance: Long? = null,
     val uncertain: Boolean = false,
-    val byBalance: Boolean = false
+    val byBalance: Boolean = false,
+    /** From an iSaveMoney report: the account named on the line, the category it was filed under, an on-1st balance. */
+    val accountHint: String? = null,
+    val groupHint: String? = null,
+    val isBalance: Boolean = false
 )
 
 data class ParseResult(
@@ -20,7 +24,10 @@ data class ParseResult(
     val warnings: List<String> = emptyList(),
     /** The 1st of the statement's last month, and the balance at the start of that day (end of the day before). */
     val monthStart: LocalDate? = null,
-    val monthStartBalance: Long? = null
+    val monthStartBalance: Long? = null,
+    /** True for an iSaveMoney report: rows carry their own accounts and categories. */
+    val report: Boolean = false,
+    val reportMonth: LocalDate? = null
 ) {
     companion object {
         val EMPTY = ParseResult(emptyList())

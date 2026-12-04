@@ -30,7 +30,7 @@ object Importer {
     fun interpret(x: Extracted, accountIsCard: Boolean, today: LocalDate = LocalDate.now()): ParseResult = when (x) {
         is Extracted.Rows -> TableParser.parse(x.rows, accountIsCard)
             ?: TextParser.parse(x.rows.map { it.joinToString("  ") }, accountIsCard)
-        is Extracted.Lines -> TextParser.parse(x.lines, accountIsCard)
+        is Extracted.Lines -> if (IsmReport.looks(x.lines)) IsmReport.parse(x.lines) else TextParser.parse(x.lines, accountIsCard)
     }
 
     fun plainText(x: Extracted): String = when (x) {

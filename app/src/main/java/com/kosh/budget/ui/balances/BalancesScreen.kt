@@ -158,6 +158,7 @@ fun BalancesScreen(vm: MainViewModel) {
             account = target,
             currentBalance = target?.let { if (it.type == AccountType.BANK && it.openingBalance == 0L) null else balances[it.id] },
             flowsFrom = { from -> if (target == null) 0L else Stats.flowSince(entries, target.id, from, todayDay) },
+            onInvestValue = { a, value -> vm.setInvestmentValue(a, value) },
             onDismiss = {
                 adding = false
                 editing = null
@@ -254,7 +255,8 @@ fun AccountDialog(
     onSave: (Account) -> Unit,
     onDelete: (Account) -> Unit,
     currentBalance: Long? = null,
-    flowsFrom: ((Long) -> Long)? = null
+    flowsFrom: ((Long) -> Long)? = null,
+    onInvestValue: ((Account, Long) -> Unit)? = null
 ) {
     val p = LocalPalette.current
     var name by remember { mutableStateOf(account?.name ?: "") }
@@ -270,6 +272,8 @@ fun AccountDialog(
     var mode by remember { mutableStateOf("today") }
     val shownNow = currentBalance?.let { if (account?.type == AccountType.CARD) -it else it } ?: shownOpening
     var todayText by remember { mutableStateOf(if (shownNow == 0L) "" else Money.plain(shownNow)) }
+    // For an investment that already has a value, the change is growth (returns), not money you put in.
+    var asReturns by remember { mutableStateOf(account?.type == AccountType.INVEST && (currentBalance ?: 0L) != 0L) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -311,16 +315,38 @@ fun AccountDialog(
                         onValueChange = { v ->
                             todayText = v.filter { it.isDigit() || it == '.' || (it == '-' && type != AccountType.CARD) }
                         },
-                        label = { Text(if (type == AccountType.CARD) "Amount owed today" else "Balance today (as in your bank app)") },
+                        label = {
+                            Text(
+                                when (type) {
+                                    AccountType.CARD -> "Amount owed today"
+                                    AccountType.INVEST -> "Value today (from your statement or app)"
+                                    else -> "Balance today (as in your bank app)"
+                                }
+                            )
+                        },
                         prefix = { Text("₹ ") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        "Kosh works out the earlier balances from your entries, so Balance on the 1st and every month stay right.",
-                        fontSize = 12.sp, color = p.faint
-                    )
+                    if (type == AccountType.INVEST && account != null && onInvestValue != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Count the change as returns", color = p.text, fontSize = 14.sp)
+                                Text(
+                                    if (asReturns) "The difference from the last value is shown as growth in Reports."
+                                    else "The value is set without counting any growth.",
+                                    fontSize = 12.sp, color = p.faint
+                                )
+                            }
+                            Switch(checked = asReturns, onCheckedChange = { asReturns = it })
+                        }
+                    } else {
+                        Text(
+                            "Kosh works out the earlier balances from your entries, so Balance on the 1st and every month stay right.",
+                            fontSize = 12.sp, color = p.faint
+                        )
+                    }
                 } else {
                     OutlinedTextField(
                         value = openingText,
@@ -348,6 +374,13 @@ fun AccountDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                if (mode == "today" && asReturns && account != null && type == AccountType.INVEST && onInvestValue != null) {
+                    // Keep the balance history; book the change as returns inside the investment account.
+                    val saved = account.copy(name = name.trim().ifBlank { "Account" }, type = type, archived = hiddenFlag)
+                    onSave(saved)
+                    onInvestValue(saved, Money.parseSigned(todayText) ?: 0L)
+                    return@TextButton
+                }
                 val opening = if (mode == "today") {
                     val typed = Money.parseSigned(todayText) ?: 0L
                     val now = if (type == AccountType.CARD) -typed else typed

@@ -11,6 +11,7 @@ import com.kosh.budget.data.AppSettings
 import com.kosh.budget.data.Budget
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.Entry
+import com.kosh.budget.data.EntryType
 import com.kosh.budget.data.Seed
 import com.kosh.budget.domain.Stats
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -125,6 +126,31 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
 
     fun saveAccount(account: Account) {
         viewModelScope.launch { repo.saveAccount(account) }
+    }
+
+    /** Records an investment's value today: the change since its last value is booked as returns (or a loss) inside it. */
+    fun setInvestmentValue(account: Account, value: Long) {
+        viewModelScope.launch {
+            val today = java.time.LocalDate.now()
+            val entries = repo.entriesSnapshot()
+            val current = com.kosh.budget.domain.Stats.balanceAt(account, entries, today.toEpochDay())
+            val diff = value - current
+            if (diff == 0L) return@launch
+            val cats = repo.categoriesSnapshot()
+            val name = if (diff > 0L) Seed.INVEST_RETURNS else Seed.INVEST_LOSS
+            val cat = cats.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            repo.saveEntry(
+                Entry(
+                    type = if (diff > 0L) EntryType.INCOME else EntryType.EXPENSE,
+                    amount = kotlin.math.abs(diff),
+                    date = today.toEpochDay(),
+                    monthKey = com.kosh.budget.domain.Stats.monthKey(today),
+                    accountId = account.id,
+                    categoryId = cat?.id,
+                    note = "Value update"
+                )
+            )
+        }
     }
 
     fun deleteAccount(id: Long, result: (Boolean) -> Unit) {

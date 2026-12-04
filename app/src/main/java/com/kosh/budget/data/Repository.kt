@@ -41,6 +41,14 @@ class Repository(private val db: AppDatabase) {
                 Category(name = Seed.RECEIVED_FOR_EXPENDITURE, kind = CategoryKind.INCOME, groupName = Seed.OTHER_RECEIVED_GROUP, sortOrder = order)
             )
         }
+        if (!has(Seed.INVEST_RETURNS)) {
+            val order = db.categoryDao().maxSortOrder() + 1
+            db.categoryDao().insert(Category(name = Seed.INVEST_RETURNS, kind = CategoryKind.INCOME, groupName = Seed.OTHER_RECEIVED_GROUP, sortOrder = order))
+        }
+        if (!has(Seed.INVEST_LOSS)) {
+            val order = db.categoryDao().maxSortOrder() + 1
+            db.categoryDao().insert(Category(name = Seed.INVEST_LOSS, kind = CategoryKind.EXPENSE, groupName = Seed.SET_ASIDE_GROUP, sortOrder = order))
+        }
         if (!has(Seed.SPENT_FROM_RECEIVED)) {
             val order = db.categoryDao().maxSortOrder() + 1
             db.categoryDao().insert(
@@ -86,11 +94,11 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun entriesSnapshot(): List<Entry> = db.entryDao().getAll()
 
-    suspend fun importBatch(deleteIds: List<Long>, entries: List<Entry>, accountUpdate: Account?) {
+    suspend fun importBatch(deleteIds: List<Long>, entries: List<Entry>, accountUpdates: List<Account>) {
         db.withTransaction {
             for (id in deleteIds) db.entryDao().delete(id)
             db.entryDao().insertAll(entries)
-            if (accountUpdate != null) db.accountDao().update(accountUpdate)
+            for (a in accountUpdates) db.accountDao().update(a)
         }
     }
 

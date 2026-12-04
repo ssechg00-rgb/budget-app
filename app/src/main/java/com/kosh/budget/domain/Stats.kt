@@ -100,6 +100,8 @@ object Stats {
             if (e.monthKey != key) continue
             val cid = e.categoryId
             if (cid != null && cid in outside && e.type != EntryType.TRANSFER) continue
+            // Income or spending booked inside an investment account is its return (interest, value change), not income.
+            if (e.type != EntryType.TRANSFER && accounts[e.accountId]?.type == AccountType.INVEST) continue
             when (e.type) {
                 EntryType.INCOME -> {
                     val c = e.categoryId

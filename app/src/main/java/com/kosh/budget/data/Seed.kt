@@ -11,6 +11,9 @@ object Seed {
     const val SET_ASIDE_GROUP = "Investments & insurance"
     val COUNTED_INCOME = setOf("salary", "arrears", "allowances & claims", "dividend", "cashback & rewards")
     const val SPENT_FROM_RECEIVED = "Spent from money received"
+    /** Booked inside an investment account when its value is updated; never part of income or spending. */
+    const val INVEST_RETURNS = "Investment returns"
+    const val INVEST_LOSS = "Investment loss"
 
     fun accounts(today: LocalDate): List<Account> {
         val start = today.withDayOfMonth(1).toEpochDay()
@@ -42,14 +45,14 @@ object Seed {
                 CategoryKind.INCOME, OTHER_RECEIVED_GROUP,
                 listOf(
                     "Interest", "Profit from demat", "Rental income", "Refund", "Gift received", "Borrowed",
-                    RECEIVED_FROM_OTHERS, RECEIVED_FOR_EXPENDITURE, "Other income"
+                    RECEIVED_FROM_OTHERS, RECEIVED_FOR_EXPENDITURE, INVEST_RETURNS, "Other income"
                 )
             ),
             Triple(CategoryKind.EXPENSE, "Daily Living", listOf("Groceries", "Vegetables & fruits", "Milk", "Eating out", "Personal care")),
             Triple(CategoryKind.EXPENSE, "Home", listOf("Electricity", "Cooking gas", "Maid", "Repairs & upkeep", "Household items")),
             Triple(CategoryKind.EXPENSE, "Health Care", listOf("Medicines", "Doctor & tests", "Fitness")),
             Triple(CategoryKind.EXPENSE, "Dues & Subscriptions", listOf("Mobile & internet", "OTT & DTH", "Loan repayment & EMI", "Other dues")),
-            Triple(CategoryKind.EXPENSE, SET_ASIDE_GROUP, listOf("Insurance premium")),
+            Triple(CategoryKind.EXPENSE, SET_ASIDE_GROUP, listOf("Insurance premium", INVEST_LOSS)),
             Triple(CategoryKind.EXPENSE, "Transportation", listOf("Fuel", "Auto & taxi", "Train & bus", "Vehicle service")),
             Triple(CategoryKind.EXPENSE, "Miscellaneous", listOf("Shopping", "Gifts & donations", "Entertainment", SPENT_FROM_RECEIVED, "Other expenses"))
         )

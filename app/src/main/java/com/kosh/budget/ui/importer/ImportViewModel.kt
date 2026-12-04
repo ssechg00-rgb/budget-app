@@ -21,6 +21,7 @@ import com.kosh.budget.domain.importer.Extracted
 import com.kosh.budget.domain.importer.Importer
 import com.kosh.budget.domain.importer.ParseResult
 import com.kosh.budget.domain.importer.ParsedTxn
+import com.kosh.budget.domain.importer.ReportMapper
 import com.kosh.budget.ui.PickedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,9 @@ data class ImportRow(
     val reason: String,
     val uncertain: Boolean,
     val edited: Boolean,
-    val remember: Boolean
+    val remember: Boolean,
+    /** The account this row is booked to. Statements: the chosen account. iSaveMoney reports: the account on the line. */
+    val accountId: Long = 0L
 )
 
 /** [amount] is the account's balance at the start of [start]; [onFirst] when that is the 1st of a month. */
@@ -178,6 +181,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     private fun targetAccount(): Account? = accountList.firstOrNull { it.id == _target.value }
 
     private fun makeRow(i: Int, t: ParsedTxn, target: Account, dup: Long?): ImportRow {
+        if (_result.value?.report == true || t.groupHint != null || t.isBalance) return makeReportRow(i, t, target, dup)
         val s = Categoriser.suggest(t, target, accountList, categoryList, rules, HolderName.find(plainText))
         return ImportRow(
             id = i,
@@ -192,14 +196,73 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
             reason = s.reason,
             uncertain = s.uncertain || t.uncertain,
             edited = false,
-            remember = true
+            remember = true,
+            accountId = target.id
         )
+    }
+
+    private fun makeReportRow(i: Int, t: ParsedTxn, target: Account, dup: Long?): ImportRow {
+        val (acc, s) = ReportMapper.suggest(t, target, accountList, categoryList, rules, HolderName.find(plainText))
+        val account = acc ?: target
+        val balance = s.kind == ReportMapper.BALANCE
+        return ImportRow(
+            id = i,
+            txn = t,
+            title = if (balance) "Balance on " + t.date.dayOfMonth + " " + t.date.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)
+                else t.description.replaceFirstChar { it.uppercase() }.take(60),
+            // An iSaveMoney line is your own record, so it replaces a bank-statement entry for the same payment.
+            include = s.include,
+            kind = s.kind,
+            categoryId = s.categoryId,
+            counterAccountId = s.counterAccountId,
+            duplicateOf = dup,
+            replace = dup != null,
+            reason = s.reason,
+            uncertain = s.uncertain || acc == null,
+            edited = false,
+            remember = false,
+            accountId = account.id
+        )
+    }
+
+    /** Creates the "Other <group>" categories a report needs, so its grouping matches iSaveMoney. */
+    private suspend fun ensureReportCategories(res: ParseResult, target: Account) {
+        val needed = LinkedHashMap<String, String>()
+        for (t in res.txns) {
+            val (_, s) = ReportMapper.suggest(t, target, accountList, categoryList, rules, null)
+            if (s.categoryId == null && s.reason.startsWith(ReportMapper.NEW)) {
+                val (group, name) = s.reason.removePrefix(ReportMapper.NEW).split("|", limit = 2)
+                needed[name] = group
+            }
+        }
+        if (needed.isEmpty()) return
+        var order = (categoryList.maxOfOrNull { it.sortOrder } ?: 0) + 1
+        for ((name, group) in needed) {
+            repo.saveCategory(Category(name = name, kind = CategoryKind.EXPENSE, groupName = group, sortOrder = order++))
+        }
+        categoryList = repo.categoriesSnapshot()
     }
 
     private fun reparse() {
         val x = extracted ?: return
         val target = targetAccount() ?: return
         val raw = Importer.interpret(x, target.type == AccountType.CARD)
+        if (raw.report) {
+            _result.value = raw
+            _setBalance.value = false
+            viewModelScope.launch {
+                ensureReportCategories(raw, target)
+                val rows = raw.txns.mapIndexed { i, t -> makeReportRow(i, t, target, null) }
+                // Look for each line among the entries already in its own account.
+                val dups = arrayOfNulls<Long>(rows.size)
+                for ((accId, list) in rows.filter { it.kind != ReportMapper.BALANCE }.groupBy { it.accountId }) {
+                    val m = Dedupe.match(existing, accId, list.map { it.txn })
+                    list.forEachIndexed { k, r -> dups[r.id] = m[k] }
+                }
+                _rows.value = rows.map { r -> if (dups[r.id] != null) r.copy(duplicateOf = dups[r.id], replace = true) else r }
+            }
+            return
+        }
         val res = raw.copy(txns = raw.txns.map { t ->
             if (t.byBalance) return@map t
             val want = Categoriser.ruleDirection(t, rules, categoryList)
@@ -213,6 +276,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
 
     fun balanceOffer(): BalanceOffer? {
         val res = _result.value ?: return null
+        if (res.report) return null
         val target = targetAccount() ?: return null
         if (target.type == AccountType.CARD) return null
         val closingDate = res.closingDate ?: return null
@@ -238,6 +302,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     fun setRemember(id: Int, on: Boolean) = update(id) { it.copy(remember = on) }
     fun setCategory(id: Int, categoryId: Long) = update(id) { it.copy(categoryId = categoryId, edited = true) }
     fun setCounter(id: Int, accountId: Long) = update(id) { it.copy(counterAccountId = accountId, edited = true) }
+    fun setAccount(id: Int, accountId: Long) = update(id) { it.copy(accountId = accountId, uncertain = false, edited = true) }
 
     fun setKind(id: Int, kind: String) = update(id) { row ->
         if (row.kind == kind) return@update row
@@ -313,10 +378,19 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                 val entries = ArrayList<Entry>()
                 val deleteIds = ArrayList<Long>()
                 val learned = LinkedHashMap<String, String>()
+                val balances = LinkedHashMap<Long, Account>()
                 for (r in _rows.value) {
                     if (!r.include) continue
                     val t = r.txn
                     val dayEpoch = t.date.toEpochDay()
+                    if (r.kind == ReportMapper.BALANCE) {
+                        // iSaveMoney's "on 1st" line: the account's balance at the start of that day.
+                        val acc = accountList.firstOrNull { it.id == r.accountId } ?: continue
+                        val signed = if (acc.type == AccountType.CARD) -t.amount else t.amount
+                        balances[acc.id] = acc.copy(openingBalance = signed, openingDate = dayEpoch)
+                        continue
+                    }
+                    val own = if (r.accountId != 0L) r.accountId else target.id
                     val entry: Entry = when (r.kind) {
                         EntryType.TRANSFER -> {
                             val other = r.counterAccountId
@@ -324,8 +398,8 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                             Entry(
                                 type = EntryType.TRANSFER, amount = t.amount, date = dayEpoch,
                                 monthKey = Stats.monthKey(t.date),
-                                accountId = if (t.isDebit) target.id else other,
-                                toAccountId = if (t.isDebit) other else target.id,
+                                accountId = if (t.isDebit) own else other,
+                                toAccountId = if (t.isDebit) other else own,
                                 note = r.title
                             )
                         }
@@ -334,13 +408,13 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                             Entry(
                                 type = EntryType.INCOME, amount = t.amount, date = dayEpoch,
                                 monthKey = Stats.defaultMonthKey(EntryType.INCOME, catName, t.date, salaryRule),
-                                accountId = target.id, categoryId = r.categoryId, note = r.title
+                                accountId = own, categoryId = r.categoryId, note = r.title
                             )
                         }
                         else -> Entry(
                             type = EntryType.EXPENSE, amount = t.amount, date = dayEpoch,
                             monthKey = Stats.monthKey(t.date),
-                            accountId = target.id, categoryId = r.categoryId, note = r.title
+                            accountId = own, categoryId = r.categoryId, note = r.title
                         )
                     }
                     entries.add(entry.copy(createdAt = System.currentTimeMillis() + entries.size))
@@ -357,15 +431,13 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                     }
                 }
                 val offer = balanceOffer()
-                val update = if (_setBalance.value && offer != null) {
-                    offer.account.copy(openingBalance = offer.amount, openingDate = offer.start.toEpochDay())
-                } else {
-                    null
+                if (_setBalance.value && offer != null) {
+                    balances[offer.account.id] = offer.account.copy(openingBalance = offer.amount, openingDate = offer.start.toEpochDay())
                 }
-                repo.importBatch(deleteIds, entries, update)
+                repo.importBatch(deleteIds, entries, balances.values.toList())
                 app.rules.putAll(learned)
                 _busy.value = false
-                done(entries.size)
+                done(entries.size + balances.size)
             } catch (e: Exception) {
                 _busy.value = false
                 failed(e.message ?: "Could not save the entries.")

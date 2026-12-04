@@ -36,6 +36,7 @@ import com.kosh.budget.data.EntryType
 import com.kosh.budget.domain.DateFmt
 import com.kosh.budget.domain.Money
 import com.kosh.budget.domain.importer.AccountGuess
+import com.kosh.budget.domain.importer.ReportMapper
 import com.kosh.budget.ui.PickedFile
 import com.kosh.budget.ui.components.KCard
 import com.kosh.budget.ui.components.KoshTopBar
@@ -198,10 +199,21 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                         }) { Text("Fix earlier entries: wrong way round, or left in Other income / Other expenses", color = p.accent, fontSize = 13.sp) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    SectionLabel("Statement is for")
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (a in accounts) Pill(a.name, target == a.id, { ivm.setTarget(a.id) })
+                    val report = result?.report == true
+                    if (report) {
+                        val m = result?.reportMonth
+                        Text(
+                            "iSaveMoney report" + (if (m != null) " for " + DateFmt.format(m, "MMMM yyyy") else "") +
+                                ". Each line goes to the account written on it, in the same group as in iSaveMoney. " +
+                                "\"On 1st\" lines set that account's balance on the 1st.",
+                            fontSize = 12.sp, color = p.muted
+                        )
+                    } else {
+                        SectionLabel("Statement is for")
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (a in accounts) Pill(a.name, target == a.id, { ivm.setTarget(a.id) })
+                        }
                     }
                     val warnings = result?.warnings.orEmpty()
                     if (warnings.isNotEmpty()) {
@@ -293,14 +305,18 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
 private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, fmt: (Long) -> String, onToggle: () -> Unit, onEdit: () -> Unit) {
     val p = LocalPalette.current
     val t = row.txn
+    val accountName = ivm.accountList.firstOrNull { it.id == row.accountId }?.name
     val label = when (row.kind) {
+        ReportMapper.BALANCE -> "Balance · " + (accountName ?: "choose account")
         EntryType.TRANSFER -> {
             val other = ivm.accountList.firstOrNull { it.id == row.counterAccountId }?.name ?: "choose account"
             if (t.isDebit) "Transfer → $other" else "Transfer ← $other"
         }
         else -> ivm.categoryList.firstOrNull { it.id == row.categoryId }?.name ?: "No category"
     }
+    val showAccount = ivm.result.value?.report == true && row.kind != ReportMapper.BALANCE && accountName != null
     val color = when {
+        row.kind == ReportMapper.BALANCE -> p.text
         row.kind == EntryType.TRANSFER -> p.invest
         t.isDebit -> p.spend
         else -> p.income
@@ -317,10 +333,11 @@ private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, fmt: (Long) -> S
         Column(Modifier.weight(1f)) {
             Text(row.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                DateFmt.format(t.date, "dd/MM/yyyy") + " · " + label,
+                DateFmt.format(t.date, "dd/MM/yyyy") + " · " + label + (if (showAccount) " · $accountName" else ""),
                 fontSize = 12.sp, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val note = when {
+                row.kind == ReportMapper.BALANCE && row.uncertain -> "Please choose the account"
                 row.duplicateOf != null && row.replace -> "Replaces the entry already in Kosh"
                 row.duplicateOf != null -> "Already in Kosh"
                 row.uncertain -> "Please check — " + row.reason
@@ -331,7 +348,7 @@ private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, fmt: (Long) -> S
             }
         }
         Text(
-            (if (t.isDebit) "−" else "+") + fmt(t.amount),
+            (if (row.kind == ReportMapper.BALANCE) "" else if (t.isDebit) "−" else "+") + fmt(t.amount),
             fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color
         )
     }
@@ -359,6 +376,24 @@ private fun RowEditSheet(ivm: ImportViewModel, row: ImportRow, accounts: List<Ac
             Spacer(Modifier.height(6.dp))
             Text(t.description, fontSize = 12.sp, color = p.faint)
             Spacer(Modifier.height(14.dp))
+            if (ivm.result.value?.report == true) {
+                SectionLabel(if (row.kind == ReportMapper.BALANCE) "Balance of" else "Account")
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (a in accounts) Pill(a.name, row.accountId == a.id, { ivm.setAccount(row.id, a.id) })
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+            if (row.kind == ReportMapper.BALANCE) {
+                Text("Kosh sets this account's balance on ${DateFmt.format(t.date, "d MMM yyyy")} to ${fmt(t.amount)}.", fontSize = 13.sp, color = p.muted)
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
+                ) { Text("Done", fontWeight = FontWeight.Bold) }
+                return@Column
+            }
             Segmented(
                 listOf("Expense", "Income", "Transfer"),
                 kinds.indexOf(row.kind).coerceAtLeast(0),

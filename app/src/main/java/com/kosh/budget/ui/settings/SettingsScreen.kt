@@ -54,6 +54,7 @@ fun SettingsScreen(
     onCategories: () -> Unit,
     onImport: () -> Unit,
     onPasswords: () -> Unit,
+    onReports: () -> Unit,
     startOnSettings: Boolean
 ) {
     val p = LocalPalette.current
@@ -157,6 +158,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (tab == 0) {
+                ToolRow("Reports", "Monthly budget report like iSaveMoney, yearly investments and net worth. Save or share as PDF.", onClick = onReports)
                 ToolRow("Backup", "Save all your data as a file on this phone or in Google Drive.") {
                     saveBackup.launch("kosh-backup-${LocalDate.now()}.json")
                 }
