@@ -40,14 +40,14 @@ import java.time.LocalDate
 fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    val settings by vm.settings.collectAsState()
+    val appSettings by vm.settings.collectAsState()
     val month by vm.month.collectAsState()
     val entries by vm.entries.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
     val budgets by vm.budgets.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val indian = settings.numberFormat == "indian"
+    val indian = appSettings.numberFormat == "indian"
     val today = LocalDate.now()
 
     val html = remember(tab, month, entries, accounts, categories, budgets, indian) {
