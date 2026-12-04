@@ -169,6 +169,13 @@ object Stats {
         }
     }
 
+    /** Net money into account [id] from entries dated [fromDay]..[toDay]. */
+    fun flowSince(entries: List<Entry>, id: Long, fromDay: Long, toDay: Long = Long.MAX_VALUE): Long {
+        var sum = 0L
+        for (e in entries) if (e.date in fromDay..toDay) sum += flow(e, id)
+        return sum
+    }
+
     private fun flow(e: Entry, id: Long): Long {
         var d = 0L
         if (e.accountId == id) d += if (e.type == EntryType.INCOME) e.amount else -e.amount

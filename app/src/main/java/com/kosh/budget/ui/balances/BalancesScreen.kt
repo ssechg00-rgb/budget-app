@@ -65,7 +65,8 @@ fun BalancesScreen(vm: MainViewModel) {
     
     // FIX: Net worth should include positive card balances (paid ahead), not just negative dues
     val cardNet = visible.filter { it.type == AccountType.CARD }.sumOf { balances[it.id] ?: 0L }
-    val bankTotal = total(banks)
+    // A bank account with no balance set yet would only add a made-up figure.
+    val bankTotal = total(banks.filter { it.openingBalance != 0L })
     val cashTotal = total(visible.filter { it.type == AccountType.CASH || it.type == AccountType.WALLET })
     val usable = bankTotal + cashTotal + cardNet
     val invested = total(visible.filter { it.type == AccountType.INVEST })
@@ -152,8 +153,11 @@ fun BalancesScreen(vm: MainViewModel) {
 
     val target = editing
     if (adding || target != null) {
+        val todayDay = today.toEpochDay()
         AccountDialog(
             account = target,
+            currentBalance = target?.let { if (it.type == AccountType.BANK && it.openingBalance == 0L) null else balances[it.id] },
+            flowsFrom = { from -> if (target == null) 0L else Stats.flowSince(entries, target.id, from, todayDay) },
             onDismiss = {
                 adding = false
                 editing = null
@@ -187,7 +191,7 @@ private fun AccountRow(a: Account, balance: Long, fmt: (Long) -> String, onClick
         isCard && balance < 0L -> "Amount due"
         isCard && balance > 0L -> "Paid ahead"
         isCard -> "Nothing due"
-        a.type == AccountType.BANK && a.openingBalance == 0L && balance < 0L -> "Starting balance not set. Tap to set it."
+        a.type == AccountType.BANK && a.openingBalance == 0L -> "Balance not set yet. Tap and type today's balance."
         else -> null
     }
     Row(
@@ -203,9 +207,10 @@ private fun AccountRow(a: Account, balance: Long, fmt: (Long) -> String, onClick
                 Text(caption, fontSize = 12.sp, color = if (isCard) p.faint else p.warn)
             }
         }
+        val unset = a.type == AccountType.BANK && a.openingBalance == 0L
         Text(
-            fmt(balance), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            color = if (balance < 0L) p.spend else p.text
+            if (unset) "—" else fmt(balance), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = if (balance < 0L && !unset) p.spend else p.text
         )
     }
 }
@@ -247,7 +252,9 @@ fun AccountDialog(
     account: Account?,
     onDismiss: () -> Unit,
     onSave: (Account) -> Unit,
-    onDelete: (Account) -> Unit
+    onDelete: (Account) -> Unit,
+    currentBalance: Long? = null,
+    flowsFrom: ((Long) -> Long)? = null
 ) {
     val p = LocalPalette.current
     var name by remember { mutableStateOf(account?.name ?: "") }
@@ -259,6 +266,10 @@ fun AccountDialog(
     }
     var hiddenFlag by remember { mutableStateOf(account?.archived ?: false) }
     var showDate by remember { mutableStateOf(false) }
+    // "today": type the balance your bank app shows now; "date": the balance on a chosen day.
+    var mode by remember { mutableStateOf("today") }
+    val shownNow = currentBalance?.let { if (account?.type == AccountType.CARD) -it else it } ?: shownOpening
+    var todayText by remember { mutableStateOf(if (shownNow == 0L) "" else Money.plain(shownNow)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -290,22 +301,44 @@ fun AccountDialog(
                         }) 
                     }
                 }
-                OutlinedTextField(
-                    value = openingText,
-                    onValueChange = { v -> 
-                        // FIX: Prevent minus sign for CARD opening balance
-                        openingText = v.filter { it.isDigit() || it == '.' || (it == '-' && type != AccountType.CARD) } 
-                    },
-                    label = {
-                        Text(if (type == AccountType.CARD) "Amount owed on the opening date" else "Balance on the opening date")
-                    },
-                    prefix = { Text("₹ ") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Opening date: ${dayLabel(openingDate)}")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Balance today", mode == "today", onClick = { mode = "today" })
+                    Pill("Balance on a date", mode == "date", onClick = { mode = "date" })
+                }
+                if (mode == "today") {
+                    OutlinedTextField(
+                        value = todayText,
+                        onValueChange = { v ->
+                            todayText = v.filter { it.isDigit() || it == '.' || (it == '-' && type != AccountType.CARD) }
+                        },
+                        label = { Text(if (type == AccountType.CARD) "Amount owed today" else "Balance today (as in your bank app)") },
+                        prefix = { Text("₹ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "Kosh works out the earlier balances from your entries, so Balance on the 1st and every month stay right.",
+                        fontSize = 12.sp, color = p.faint
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = openingText,
+                        onValueChange = { v ->
+                            // FIX: Prevent minus sign for CARD opening balance
+                            openingText = v.filter { it.isDigit() || it == '.' || (it == '-' && type != AccountType.CARD) }
+                        },
+                        label = {
+                            Text(if (type == AccountType.CARD) "Amount owed at the start of this date" else "Balance at the start of this date")
+                        },
+                        prefix = { Text("₹ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Date: ${dayLabel(openingDate)}")
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Hide this account", modifier = Modifier.weight(1f), color = p.text)
@@ -315,13 +348,21 @@ fun AccountDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val value = Money.parseSigned(openingText) ?: 0L
+                val opening = if (mode == "today") {
+                    val typed = Money.parseSigned(todayText) ?: 0L
+                    val now = if (type == AccountType.CARD) -typed else typed
+                    // Balance at the start of the opening date = today's balance minus everything since then.
+                    now - (flowsFrom?.invoke(openingDate.toEpochDay()) ?: 0L)
+                } else {
+                    val value = Money.parseSigned(openingText) ?: 0L
+                    if (type == AccountType.CARD) -value else value
+                }
                 onSave(
                     Account(
                         id = account?.id ?: 0L,
                         name = name.trim().ifBlank { "Account" },
                         type = type,
-                        openingBalance = if (type == AccountType.CARD) -value else value,
+                        openingBalance = opening,
                         openingDate = openingDate.toEpochDay(),
                         archived = hiddenFlag,
                         sortOrder = account?.sortOrder ?: 100

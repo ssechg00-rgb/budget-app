@@ -27,6 +27,8 @@ import com.kosh.budget.data.EntryType
 import com.kosh.budget.domain.Money
 import com.kosh.budget.domain.Stats
 import com.kosh.budget.ui.MainViewModel
+import com.kosh.budget.ui.balances.AccountDialog
+import com.kosh.budget.data.Account
 import com.kosh.budget.ui.components.Avatar
 import com.kosh.budget.ui.components.BudgetBar
 import com.kosh.budget.ui.components.DonutRing
@@ -66,6 +68,9 @@ fun HomeScreen(
     var balanceOpen by rememberSaveable { mutableStateOf(true) }
     var spendOpen by rememberSaveable { mutableStateOf(true) }
     var monthMenu by remember { mutableStateOf(false) }
+    var balanceFor by remember { mutableStateOf<Account?>(null) }
+    // A bank account whose balance was never typed in or matched to a statement.
+    fun unset(a: Account): Boolean = a.type == AccountType.BANK && a.openingBalance == 0L
     var accMenu by remember { mutableStateOf(false) }
 
     // FIX: Respect the number format setting
@@ -230,22 +235,34 @@ fun HomeScreen(
                 }
                 if (onFirst.isNotEmpty()) {
                     SectionCard(
-                        title = "Balance on 1 ${Stats.shortLabel(month)}", amount = fmt(onFirst.sumOf { it.second }),
+                        title = "Balance on 1 ${Stats.shortLabel(month)}", amount = fmt(onFirst.filter { !unset(it.first) }.sumOf { it.second }),
                         amountColor = p.text, open = balanceOpen, onToggle = { balanceOpen = !balanceOpen }, onAdd = null
                     ) {
                         for ((a, bal) in onFirst) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val notSet = unset(a)
+                            Row(
+                                Modifier.fillMaxWidth().clickable { balanceFor = a }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Avatar(a.name, size = 36.dp)
                                 Spacer(Modifier.width(12.dp))
-                                Text(a.name, fontSize = 15.sp, color = p.text, modifier = Modifier.weight(1f))
-                                Text(fmt(bal), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (bal < 0L) p.danger else p.text)
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.name, fontSize = 15.sp, color = p.text)
+                                    if (notSet) Text("Balance not set. Tap to type today's balance.", fontSize = 12.sp, color = p.warn)
+                                }
+                                Text(
+                                    if (notSet) "—" else fmt(bal), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (bal < 0L && !notSet) p.danger else p.text
+                                )
                             }
                         }
                         val today = LocalDate.now().toEpochDay()
                         val lastDay = minOf(today, Stats.monthOf(month).atEndOfMonth().toEpochDay())
                         if (lastDay >= firstDay) {
-                            val nowTotal = onFirst.sumOf { (a, _) -> Stats.balanceAt(a, entries, lastDay) }
-                            val change = nowTotal - onFirst.sumOf { it.second }
+                            // Accounts without a balance yet would only add a made-up figure, so they are left out.
+                            val known = onFirst.filter { !unset(it.first) }
+                            val nowTotal = known.sumOf { (a, _) -> Stats.balanceAt(a, entries, lastDay) }
+                            val change = nowTotal - known.sumOf { it.second }
                             InfoRow(if (lastDay >= today) "Balance now" else "Balance at month end", fmt(nowTotal), p.text)
                             InfoRow(
                                 "Change this month", (if (change > 0L) "+" else "") + fmt(change),
@@ -256,9 +273,10 @@ fun HomeScreen(
                             "Money in your accounts at the start of the month. It is not part of Net Disposable Income.",
                             fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                         )
-                        TextButton(onClick = onOpenAccounts, modifier = Modifier.padding(horizontal = 6.dp)) {
-                            Text("Balance not right? Set it on the Accounts screen", fontSize = 13.sp, color = p.accent)
-                        }
+                        Text(
+                            "Balance not right? Tap the account and type the balance your bank app shows today.",
+                            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -437,6 +455,18 @@ fun HomeScreen(
                 }
             }
         }
+    }
+    val editing = balanceFor
+    if (editing != null) {
+        val todayDay = LocalDate.now().toEpochDay()
+        AccountDialog(
+            account = editing,
+            currentBalance = if (unset(editing)) null else Stats.balanceAt(editing, entries, todayDay),
+            flowsFrom = { from -> Stats.flowSince(entries, editing.id, from, todayDay) },
+            onDismiss = { balanceFor = null },
+            onSave = { a -> vm.saveAccount(a); balanceFor = null },
+            onDelete = { balanceFor = null; onOpenAccounts() }
+        )
     }
 }
 

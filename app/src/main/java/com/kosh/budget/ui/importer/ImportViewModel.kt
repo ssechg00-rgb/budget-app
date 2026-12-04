@@ -218,7 +218,8 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         val bal = res.closingBalance ?: return null
         val date = res.closingDate ?: return null
         if (target.type == AccountType.CARD) return null
-        if (date.toEpochDay() < target.openingDate - 1) return null
+        // An older statement may not move a balance you already set, but an account that never had one takes it.
+        if (date.toEpochDay() < target.openingDate - 1 && target.openingBalance != 0L) return null
         return BalanceOffer(target, bal, date)
     }
 
