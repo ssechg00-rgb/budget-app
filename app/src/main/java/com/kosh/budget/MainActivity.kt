@@ -120,7 +120,6 @@ class MainActivity : FragmentActivity() {
         handleIncoming(intent)
     }
 
-    /** A statement shared or opened from Gmail, Files, Chrome, or SMS text shared from Messages. */
     private fun handleIncoming(i: Intent?) {
         if (i == null) return
         val action = i.action
@@ -143,7 +142,6 @@ class MainActivity : FragmentActivity() {
             val text = i.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) vm.offerFile(PickedFile("Shared messages", ByteArray(0), text))
         }
-        // Handled once: a later recreation must not import it again.
         i.action = null
     }
 

@@ -10,11 +10,6 @@ import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/**
- * Things that must never sit in plain text: the app PIN and the passwords of statement PDFs.
- * Stored with Android's encrypted preferences (key kept in the phone's hardware-backed keystore),
- * and left out of backups and cloud copies.
- */
 class SecretStore(context: Context) {
     private val prefs: SharedPreferences? = try {
         val key = MasterKey.Builder(context.applicationContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -29,10 +24,7 @@ class SecretStore(context: Context) {
         null
     }
 
-    /** False when the phone's secure storage could not be opened; nothing is remembered then. */
     val available: Boolean get() = prefs != null
-
-    // ---- Statement PDF passwords, one per account ----
 
     fun pdfPassword(accountId: Long): String? = prefs?.getString("pdf_$accountId", null)
 
@@ -44,7 +36,6 @@ class SecretStore(context: Context) {
         prefs?.edit()?.remove("pdf_$accountId")?.apply()
     }
 
-    /** All remembered passwords as account id -> password. */
     fun allPdfPasswords(): Map<Long, String> {
         val p = prefs ?: return emptyMap()
         val out = LinkedHashMap<Long, String>()
@@ -55,8 +46,6 @@ class SecretStore(context: Context) {
         }
         return out
     }
-
-    // ---- App PIN ----
 
     fun hasPin(): Boolean = prefs?.getString("pin", null) != null
 

@@ -3,18 +3,11 @@ package com.kosh.budget.domain.importer
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** Reads transactions from a table that has a header row (CSV, Excel, HTML). */
 object TableParser {
     private fun norm(s: String) = s.lowercase().replace(Regex("""[^a-z0-9/ ]"""), " ").replace(Regex("""\s+"""), " ").trim()
 
     private class Cols(
-        val date: Int,
-        val desc: Int,
-        val debit: Int,
-        val credit: Int,
-        val amount: Int,
-        val type: Int,
-        val balance: Int
+        val date: Int, val desc: Int, val debit: Int, val credit: Int, val amount: Int, val type: Int, val balance: Int
     )
 
     private fun findHeader(rows: List<List<String>>): Pair<Int, Cols>? {
@@ -65,7 +58,6 @@ object TableParser {
         return null
     }
 
-    /** Returns null when the rows have no recognisable header. */
     fun parse(rows: List<List<String>>, accountIsCard: Boolean): ParseResult? {
         val (headerRow, c) = findHeader(rows) ?: return null
         val raws = ArrayList<RawTxn>()

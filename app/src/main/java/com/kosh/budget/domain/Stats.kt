@@ -13,43 +13,24 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** One month measured against that month's income. */
 data class MonthStats(
     val monthKey: Int,
-    /**
-     * Net Disposable Income: salary, dividends and cashback, plus what was spent on credit cards this month
-     * (income borrowed from next month), minus the card bills paid this month (last month's borrowing).
-     */
     val income: Long,
     val spent: Long,
-    /** Money moved into investment accounts (PPF, RD, SIP...). */
     val invested: Long,
-    /** Spending per day of the month, index 0 = 1st. */
     val dailySpend: List<Long>,
     val spentByCategory: Map<Long, Long>,
-    /** Every income source, whether or not it counts towards [income]. */
     val incomeByCategory: Map<Long, Long>,
-    /** Money received that is not income (from other people, own accounts, refunds...). Not part of [income]. */
     val otherReceived: Long = 0L,
-    /** Salary, dividends and cashback alone, before any credit card borrowing. */
     val earned: Long = income,
-    /** Spent on credit cards this month: treated as income borrowed from next month. */
     val cardBorrowed: Long = 0L,
-    /** Paid to credit cards this month from bank, cash or wallet: repays last month's borrowing. */
     val cardRepaid: Long = 0L,
-    /** Insurance premiums paid: set aside with the investments, not part of [spent]. */
     val insured: Long = 0L,
     val insuredByCategory: Map<Long, Long> = emptyMap()
 ) {
-    /** Invested plus insurance: money set aside rather than spent. */
     val putAside: Long get() = invested + insured
-
-    /** What is left in the bank of this month's income after spending, investing and insurance. */
     val saved: Long get() = income - spent - invested - insured
-
-    /** Invested + saved in bank. */
     val kept: Long get() = income - spent
-
     val keptPercent: Int? get() = if (income > 0L) ((kept * 100.0) / income).roundToInt() else null
 }
 
@@ -70,15 +51,12 @@ object Stats {
 
     fun label(key: Int): String = monthOf(key).format(monthFormat)
 
-    /** October '26 */
     fun titleLabel(key: Int): String = monthOf(key).format(titleFormat)
 
     fun shortLabel(key: Int): String = monthOf(key).format(shortFormat)
 
-    /** Salary received in the last week of a month is counted as the next month's income. */
     const val SALARY_WINDOW_DAYS = 7
 
-    /** Salary received in the last week of a month counts for the next month (when the setting is on). */
     fun defaultMonthKey(type: String, categoryName: String?, date: LocalDate, salaryRule: Boolean): Int {
         val key = monthKey(date)
         if (salaryRule && type == EntryType.INCOME && categoryName != null &&
@@ -90,21 +68,15 @@ object Stats {
         return key
     }
 
-    /**
-     * Categories kept out of income and spending: money received for an expenditure (not income) and what was
-     * spent from it. Their entries still change the account balances.
-     */
     fun outsideIds(categories: List<Category>): Set<Long> =
         categories.filter {
             it.name.equals(Seed.RECEIVED_FOR_EXPENDITURE, ignoreCase = true) ||
                 it.name.equals(Seed.SPENT_FROM_RECEIVED, ignoreCase = true)
         }.map { it.id }.toSet()
 
-    /** Expense categories set aside rather than spent (insurance premiums). */
     fun setAsideIds(categories: List<Category>): Set<Long> =
         categories.filter { it.kind == CategoryKind.EXPENSE && it.groupName == Seed.SET_ASIDE_GROUP }.map { it.id }.toSet()
 
-    /** Income sources that do not count towards Net Disposable Income (everything outside the "Income" group). */
     fun notCountedIds(categories: List<Category>): Set<Long> =
         categories.filter { it.kind == CategoryKind.INCOME && it.groupName != Seed.INCOME_GROUP }.map { it.id }.toSet()
 
@@ -165,10 +137,6 @@ object Stats {
         )
     }
 
-    /**
-     * Balance of each account: opening balance plus every entry on or after its opening date
-     * (and on or before [upToDay]). Credit card balances are negative when money is owed.
-     */
     fun balances(accounts: List<Account>, entries: List<Entry>, upToDay: Long = Long.MAX_VALUE): Map<Long, Long> {
         val byId = accounts.associateBy { it.id }
         val result = HashMap<Long, Long>()
@@ -190,7 +158,6 @@ object Stats {
         return result
     }
 
-    /** Total of all bank accounts at the end of each day of the current month, up to today. */
     fun bankTrend(accounts: List<Account>, entries: List<Entry>, today: LocalDate): List<Long> {
         val banks = accounts.filter { it.type == AccountType.BANK && !it.archived }
         if (banks.isEmpty()) return emptyList()
@@ -202,7 +169,6 @@ object Stats {
         }
     }
 
-    /** What an entry does to one account's balance. */
     private fun flow(e: Entry, id: Long): Long {
         var d = 0L
         if (e.accountId == id) d += if (e.type == EntryType.INCOME) e.amount else -e.amount
@@ -210,11 +176,6 @@ object Stats {
         return d
     }
 
-    /**
-     * Balance of one account at the end of [day]. The opening balance is the balance at the start of the
-     * opening date; for earlier days it is worked back from there, so the balance on the 1st of a past month
-     * is right even when the opening balance was set later from a statement.
-     */
     fun balanceAt(account: Account, entries: List<Entry>, day: Long): Long {
         var bal = account.openingBalance
         val start = account.openingDate
@@ -226,11 +187,9 @@ object Stats {
         return bal
     }
 
-    /** Accounts whose money is spendable: bank accounts, cash and wallets. */
     fun isPool(a: Account?): Boolean =
         a != null && (a.type == AccountType.BANK || a.type == AccountType.CASH || a.type == AccountType.WALLET)
 
-    /** Transfers received by [toId] in month [key] from the user's other bank, cash or wallet accounts. */
     fun ownTransfersIn(key: Int, entries: List<Entry>, accounts: Map<Long, Account>, toId: Long): List<Entry> =
         entries.filter { e ->
             e.type == EntryType.TRANSFER && e.monthKey == key && e.toAccountId == toId && e.accountId != toId &&

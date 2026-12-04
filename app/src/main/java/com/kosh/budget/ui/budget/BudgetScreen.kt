@@ -42,10 +42,14 @@ fun BudgetScreen(vm: MainViewModel, monthKey: Int, onDone: () -> Unit) {
     val texts = remember { mutableStateMapOf<Long, String>() }
     var loaded by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     var previous by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    
     LaunchedEffect(monthKey) {
+        // FIX: Clear typed drafts so they don't leak into a different month
+        texts.clear()
         loaded = vm.budgetsFor(monthKey).associate { it.categoryId to it.amount }
         previous = vm.budgetsFor(Stats.shift(monthKey, -1)).associate { it.categoryId to it.amount }
     }
+    
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val averages = remember(entries, accMap, monthKey, categories) {
         val months = (1..3).map { Stats.compute(Stats.shift(monthKey, -it), entries, accMap, categories) }

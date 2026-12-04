@@ -417,10 +417,20 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                 )
-                if (again.isNotEmpty() && pin != again) Text("The two PINs do not match.", fontSize = 12.sp, color = p.danger)
+                if (again.isNotEmpty() && pin != again) {
+                    Text("The two PINs do not match.", fontSize = 12.sp, color = p.danger)
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(pin) }, enabled = ok) { Text("Save PIN", color = p.accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = p.muted) } }
+        confirmButton = {
+            TextButton(onClick = { onSave(pin) }, enabled = ok) {
+                Text("Save PIN", color = p.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = p.muted)
+            }
+        }
     )
 }

@@ -32,10 +32,6 @@ import androidx.compose.ui.unit.sp
 import com.kosh.budget.ui.theme.LocalPalette
 import java.util.Locale
 
-/**
- * The purple app bar used on every screen. The strip behind the status bar is a little darker.
- * Content colour follows the accent so it stays readable on any accent.
- */
 @Composable
 fun KoshTopBar(
     modifier: Modifier = Modifier,
@@ -82,7 +78,6 @@ fun RowScope.TopBarTitle(text: String) {
     )
 }
 
-/** A ring that fills clockwise from the top. [content] is drawn in the middle. */
 @Composable
 fun DonutRing(
     fraction: Float,
@@ -114,7 +109,6 @@ fun DonutRing(
     }
 }
 
-/** One of the small figures under the rings: a muted label and a big value. */
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     val p = LocalPalette.current
@@ -131,7 +125,6 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueC
     }
 }
 
-/** Green outlined square with a plus, used on the section headers. */
 @Composable
 fun PlusBox(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -145,7 +138,6 @@ fun PlusBox(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** A bare green plus, used on category blocks. */
 @Composable
 fun PlainPlus(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -159,7 +151,6 @@ private val avatarColors = listOf(
     Color(0xFF64B5F6), Color(0xFFBA68C8), Color(0xFFF06292), Color(0xFFFFD54F)
 )
 
-/** Round coloured badge with the first letter of a name. */
 @Composable
 fun Avatar(name: String, modifier: Modifier = Modifier, size: Dp = 46.dp) {
     val letter = name.trim().firstOrNull { it.isLetterOrDigit() }?.toString()?.uppercase(Locale.ENGLISH) ?: "?"
@@ -169,7 +160,6 @@ fun Avatar(name: String, modifier: Modifier = Modifier, size: Dp = 46.dp) {
     }
 }
 
-/** Budget progress: green, yellow from 80 %, red past 100 %, with the percentage in the middle. */
 @Composable
 fun BudgetBar(spent: Long, planned: Long, modifier: Modifier = Modifier) {
     val p = LocalPalette.current

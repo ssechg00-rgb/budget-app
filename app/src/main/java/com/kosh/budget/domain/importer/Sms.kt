@@ -2,7 +2,6 @@ package com.kosh.budget.domain.importer
 
 import java.time.LocalDate
 
-/** Reads bank and UPI SMS text (pasted or shared) into transactions. */
 object SmsParser {
     private val debitWords = Regex("""(?i)\b(debited|spent|withdrawn|paid|purchase|sent|deducted|debit)\b""")
     private val creditWords = Regex("""(?i)\b(credited|received|deposited|refund(ed)?|credit)\b""")

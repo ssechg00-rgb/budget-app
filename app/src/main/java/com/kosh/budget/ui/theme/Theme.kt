@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.luminance
 import com.kosh.budget.data.AppSettings
 import com.kosh.budget.domain.Money
 
-/** App colours for the current theme. Read with LocalPalette.current. */
 data class Palette(
     val isDark: Boolean,
     val bg: Color,
@@ -31,10 +30,8 @@ data class Palette(
     val danger: Color,
     val accent: Color,
     val onAccent: Color,
-    /** Top app bar colour and the slightly darker strip behind the status bar. */
     val header: Color,
     val headerStatus: Color,
-    /** The round + button in the middle of the bottom bar. */
     val fab: Color
 )
 
@@ -149,7 +146,6 @@ fun paletteFor(mode: String, accentKey: String): Palette {
 
 val LocalPalette = staticCompositionLocalOf { paletteFor("dark", "purple") }
 
-/** Changes whenever the number format or decimals setting changes, so every screen redraws its amounts. */
 val LocalMoneyFormat = staticCompositionLocalOf { 0 }
 
 @Composable

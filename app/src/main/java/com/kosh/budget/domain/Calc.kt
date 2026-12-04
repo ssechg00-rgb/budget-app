@@ -3,14 +3,12 @@ package com.kosh.budget.domain
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/** Lets the amount field take sums like 120+45 or 3*250. */
 object Calc {
     fun isExpression(text: String): Boolean {
         val t = text.trim().removePrefix("-")
         return t.any { it == '+' || it == '-' || it == '*' || it == '/' || it == '×' || it == '÷' || it == '(' }
     }
 
-    /** The value in paise, or null when the text is empty, invalid, zero or negative. */
     fun evalPaise(text: String): Long? {
         val s = text.replace("×", "*").replace("÷", "/").replace("−", "-").replace(",", "").replace(" ", "")
         if (s.isEmpty()) return null

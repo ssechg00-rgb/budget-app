@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only used by the in-app bank browser. Kosh never sends your data anywhere. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -24,7 +23,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Share a statement from Gmail, Files, Chrome or WhatsApp straight into Kosh. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -47,7 +45,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Lets Kosh hand a backup file to Gmail, Drive or WhatsApp when you tap Share backup. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

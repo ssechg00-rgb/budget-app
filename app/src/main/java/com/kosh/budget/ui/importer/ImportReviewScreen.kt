@@ -158,7 +158,9 @@ private fun PasswordPanel(ivm: ImportViewModel, file: PickedFile, wrong: Boolean
 private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    @Suppress("UNUSED_VARIABLE") val fmtCode = LocalMoneyFormat.current
+    val fmtCode = LocalMoneyFormat.current
+    val fmt: (Long) -> String = { Money.format(it, fmtCode == 1 || fmtCode == 3) }
+    
     val rows by ivm.rows.collectAsState()
     val target by ivm.targetId.collectAsState()
     val result by ivm.result.collectAsState()
@@ -212,7 +214,7 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text("Match the balance to this statement", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
                                 Text(
-                                    "${offer.account.name}: ${Money.fmt(offer.amount)} on ${DateFmt.format(offer.date, "dd/MM/yyyy")}",
+                                    "${offer.account.name}: ${fmt(offer.amount)} on ${DateFmt.format(offer.date, "dd/MM/yyyy")}",
                                     fontSize = 12.sp, color = p.muted
                                 )
                             }
@@ -243,7 +245,7 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
                 }
             }
             items(rows, key = { it.id }) { row ->
-                ImportRowCard(row, ivm, onToggle = { ivm.toggleInclude(row.id) }, onEdit = { editing = row.id })
+                ImportRowCard(row, ivm, fmt, onToggle = { ivm.toggleInclude(row.id) }, onEdit = { editing = row.id })
             }
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -278,12 +280,12 @@ private fun ReviewList(ivm: ImportViewModel, onClose: () -> Unit) {
     val e = editing
     if (e != null) {
         val row = rows.firstOrNull { it.id == e }
-        if (row == null) editing = null else RowEditSheet(ivm, row, accounts, target) { editing = null }
+        if (row == null) editing = null else RowEditSheet(ivm, row, accounts, target, fmt) { editing = null }
     }
 }
 
 @Composable
-private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, fmt: (Long) -> String, onToggle: () -> Unit, onEdit: () -> Unit) {
     val p = LocalPalette.current
     val t = row.txn
     val label = when (row.kind) {
@@ -324,7 +326,7 @@ private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, onToggle: () -> 
             }
         }
         Text(
-            (if (t.isDebit) "−" else "+") + Money.fmt(t.amount),
+            (if (t.isDebit) "−" else "+") + fmt(t.amount),
             fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color
         )
     }
@@ -332,7 +334,7 @@ private fun ImportRowCard(row: ImportRow, ivm: ImportViewModel, onToggle: () -> 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowEditSheet(ivm: ImportViewModel, row: ImportRow, accounts: List<Account>, target: Long?, onDismiss: () -> Unit) {
+private fun RowEditSheet(ivm: ImportViewModel, row: ImportRow, accounts: List<Account>, target: Long?, fmt: (Long) -> String, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val t = row.txn
@@ -346,7 +348,7 @@ private fun RowEditSheet(ivm: ImportViewModel, row: ImportRow, accounts: List<Ac
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(row.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.text)
             Text(
-                DateFmt.format(t.date, "dd/MM/yyyy") + " · " + (if (t.isDebit) "money out " else "money in ") + Money.fmt(t.amount),
+                DateFmt.format(t.date, "dd/MM/yyyy") + " · " + (if (t.isDebit) "money out " else "money in ") + fmt(t.amount),
                 fontSize = 13.sp, color = p.muted
             )
             Spacer(Modifier.height(6.dp))

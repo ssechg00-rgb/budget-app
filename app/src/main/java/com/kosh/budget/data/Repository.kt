@@ -20,7 +20,6 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /** Adds or renames categories introduced after the first install. Safe to run on every start. */
     suspend fun ensureDefaults() {
         val cats = db.categoryDao().getAll()
         if (cats.isEmpty()) return
@@ -50,11 +49,6 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /**
-     * Net Disposable Income is salary, dividends and cashback only, so every other income source moves into the
-     * "Other money received" group; insurance premiums move into "Investments & insurance", apart from spending.
-     * Run once; after that the user decides, per category, on the Categories screen.
-     */
     suspend fun arrangeGroups() {
         db.withTransaction {
             for (c in db.categoryDao().getAll()) {
@@ -69,10 +63,6 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /**
-     * Salary received in the last week of a month now counts for the next month (it used to be the last 4 days).
-     * Moves salary entries that still sit where the old rule put them; an entry the user moved by hand is left alone.
-     */
     suspend fun widenSalaryWindow() {
         val salaryIds = db.categoryDao().getAll().filter { it.name.contains("salary", ignoreCase = true) }.map { it.id }.toSet()
         if (salaryIds.isEmpty()) return
@@ -96,7 +86,6 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun entriesSnapshot(): List<Entry> = db.entryDao().getAll()
 
-    /** Adds imported entries, removes the ones they replace, and optionally corrects an account's balance. One step. */
     suspend fun importBatch(deleteIds: List<Long>, entries: List<Entry>, accountUpdate: Account?) {
         db.withTransaction {
             for (id in deleteIds) db.entryDao().delete(id)
@@ -105,12 +94,10 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /** Puts back an entry that was just deleted (the Undo button). */
     suspend fun restoreEntry(entry: Entry) {
         db.entryDao().insert(entry)
     }
 
-    /** Deletes everything and starts again with the default accounts and categories. */
     suspend fun resetAll() {
         db.withTransaction {
             db.budgetDao().deleteAll()
@@ -134,7 +121,6 @@ class Repository(private val db: AppDatabase) {
         if (account.id == 0L) db.accountDao().insert(account) else db.accountDao().update(account)
     }
 
-    /** Deletes the account only if no entry uses it. Returns true when deleted. */
     suspend fun deleteAccountIfUnused(id: Long): Boolean {
         if (db.entryDao().countForAccount(id) > 0) return false
         db.accountDao().delete(id)
@@ -150,7 +136,6 @@ class Repository(private val db: AppDatabase) {
         }
     }
 
-    /** Deletes the category only if no entry uses it. Returns true when deleted. */
     suspend fun deleteCategoryIfUnused(id: Long): Boolean {
         if (db.entryDao().countForCategory(id) > 0) return false
         db.withTransaction {
@@ -177,7 +162,6 @@ class Repository(private val db: AppDatabase) {
         settings
     )
 
-    /** Replaces everything with the backup's contents. Throws if the file is not a valid backup. */
     suspend fun importJson(text: String): Backup.Data {
         val data = Backup.fromJson(text)
         db.withTransaction {

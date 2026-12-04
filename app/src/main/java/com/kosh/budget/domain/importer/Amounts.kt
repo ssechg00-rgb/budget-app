@@ -2,7 +2,6 @@ package com.kosh.budget.domain.importer
 
 import com.kosh.budget.domain.Money
 
-/** An amount found in text. [value] is signed paise; [debit] is set when a Dr/Cr marker followed it. */
 data class AmountTok(val value: Long, val start: Int, val end: Int, val debit: Boolean?)
 
 object Amounts {
@@ -45,7 +44,6 @@ object Amounts {
         return out
     }
 
-    /** Removes the given amount tokens from the text. */
     fun strip(text: String, toks: List<AmountTok>): String {
         if (toks.isEmpty()) return text
         val sb = StringBuilder()
@@ -61,7 +59,6 @@ object Amounts {
         return sb.toString()
     }
 
-    /** One table cell as an amount: handles commas, ₹, Rs, brackets, minus and Dr/Cr. Null when empty. */
     fun parseCell(cell: String): AmountTok? {
         var s = cell.trim()
         if (s.isEmpty() || s == "-" || s == "--") return null

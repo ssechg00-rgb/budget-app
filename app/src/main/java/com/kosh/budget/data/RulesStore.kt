@@ -3,10 +3,6 @@ package com.kosh.budget.data
 import android.content.Context
 import org.json.JSONObject
 
-/**
- * What Kosh has learned from the user's corrections during statement import:
- * a word from the description -> "c:<categoryId>", "x:<accountId>" (transfer) or "s" (skip).
- */
 class RulesStore(context: Context) {
     private val prefs = context.getSharedPreferences("kosh_rules", Context.MODE_PRIVATE)
 

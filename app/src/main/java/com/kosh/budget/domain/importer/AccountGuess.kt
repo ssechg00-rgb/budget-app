@@ -3,7 +3,6 @@ package com.kosh.budget.domain.importer
 import com.kosh.budget.data.Account
 import com.kosh.budget.data.AccountType
 
-/** Guesses which account a statement belongs to from the words at the top of it. */
 object AccountGuess {
     private val generic = setOf(
         "savings", "credit", "card", "account", "bank", "fixed", "deposits", "recurring", "demat",
@@ -36,12 +35,9 @@ object AccountGuess {
     }
 }
 
-/** The account holder's name from the top of a statement ("Name  PADMA PARAG  Product Code ..."). */
 object HolderName {
     private val re = Regex("""(?im)(?:^|\s)((?:customer\s+|account\s+holder\s+)?name)\s*[:\-]?\s+([A-Za-z][A-Za-z.]*(?:\s[A-Za-z.]+){0,3}?)(?=\s{2,}|\s+(?:product|branch|ifsc|phone|mobile|address|customer|cust|account|a/c|pan|cif|email|joint|nominee|date|statement|code|id)\b|\s*$)""")
     private val notPerson = Regex("""(?i)(branch|product|bank|scheme|nominee|joint|company|merchant|payee|beneficiary)\s*$""")
-
-    /** A bare line such as "Mr. PADMA PARAG" near the top of a statement (SBI prints the name this way). */
     private val titled = Regex("""(?m)^[ \t]*(?:Mr|Mrs|Ms|Miss|Shri|Smt)\.?[ \t]+([A-Z][A-Za-z.]*(?:[ \t]+[A-Z][A-Za-z.]*){0,3})[ \t]*$""")
 
     fun find(text: String): String? {

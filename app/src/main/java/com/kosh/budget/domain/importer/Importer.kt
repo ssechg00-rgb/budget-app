@@ -2,9 +2,7 @@ package com.kosh.budget.domain.importer
 
 import java.time.LocalDate
 
-/** Entry points: turn a file's contents into rows, then into transactions for a given kind of account. */
 object Importer {
-    /** Reads a CSV / Excel / HTML-table file. Returns null when the bytes are not one of those. */
     fun extractTable(bytes: ByteArray): Extracted? {
         if (Xlsx.isXlsx(bytes)) {
             val sheets = try {
@@ -12,7 +10,6 @@ object Importer {
             } catch (e: Exception) {
                 return null
             }
-            // Use the sheet that yields the most transactions.
             val best = sheets.maxByOrNull { rows ->
                 TableParser.parse(rows, false)?.txns?.size ?: TextParser.parse(rows.map { it.joinToString("  ") }, false).txns.size
             } ?: return null
@@ -37,7 +34,6 @@ object Importer {
         is Extracted.Sms -> SmsParser.parse(x.text, today)
     }
 
-    /** All the text of an extraction, for guessing the account and for support. */
     fun plainText(x: Extracted): String = when (x) {
         is Extracted.Rows -> x.rows.joinToString("\n") { it.joinToString("  ") }
         is Extracted.Lines -> x.lines.joinToString("\n")

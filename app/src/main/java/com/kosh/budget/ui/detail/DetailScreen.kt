@@ -28,15 +28,10 @@ import com.kosh.budget.ui.components.KoshTopBar
 import com.kosh.budget.ui.components.TopBarBack
 import com.kosh.budget.ui.components.TopBarTitle
 import com.kosh.budget.ui.settings.CategoryDialog
-import com.kosh.budget.ui.theme.LocalMoneyFormat
 import com.kosh.budget.ui.theme.LocalPalette
 import java.time.LocalDate
 import java.util.Locale
 
-/**
- * One category, one income source, or a whole group (such as Daily Living) for the chosen month:
- * the totals against the budget, then every entry. Tap an entry to change it.
- */
 @Composable
 fun DetailScreen(
     vm: MainViewModel,
@@ -47,7 +42,6 @@ fun DetailScreen(
     onOpenEntry: (Long) -> Unit
 ) {
     val p = LocalPalette.current
-    @Suppress("UNUSED_VARIABLE") val fmtCode = LocalMoneyFormat.current
     val settings by vm.settings.collectAsState()
     val month by vm.month.collectAsState()
     val categories by vm.categories.collectAsState()
@@ -91,7 +85,11 @@ fun DetailScreen(
         pct >= 80.0 -> p.warn
         else -> p.income
     }
-    val fmt: (Long) -> String = { Money.fmt(it) }
+    
+    // FIX: Respect the number format setting
+    val indian = settings.numberFormat == "indian"
+    val fmt: (Long) -> String = { Money.format(it, indian) }
+    
     val today = LocalDate.now()
 
     Column(Modifier.fillMaxSize().background(p.bg)) {

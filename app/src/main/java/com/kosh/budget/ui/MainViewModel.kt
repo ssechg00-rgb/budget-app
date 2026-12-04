@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** A statement or SMS text waiting to be imported. [text] is set for pasted or shared messages. */
 class PickedFile(val name: String, val bytes: ByteArray, val text: String? = null)
 
 class MainViewModel(private val app: KoshApp) : ViewModel() {
@@ -39,13 +38,9 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
     val month: StateFlow<Int> = _month.asStateFlow()
 
     private val _pending = MutableStateFlow<PickedFile?>(null)
-
-    /** A file shared into Kosh (or picked) that the import screen should open. */
     val pendingFile: StateFlow<PickedFile?> = _pending.asStateFlow()
 
     private val _deleted = MutableSharedFlow<Entry>(extraBufferCapacity = 4)
-
-    /** Emits each entry right after it is deleted, so the screen can offer Undo. */
     val deleted: SharedFlow<Entry> = _deleted
 
     init {
@@ -76,7 +71,6 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
         _month.value = key
     }
 
-    /** Copies the budget of [from] into the next month. [done] gets the number of categories copied. */
     fun cloneBudget(from: Int, done: (Int) -> Unit) {
         viewModelScope.launch {
             val source = repo.budgetsFor(from)
@@ -158,7 +152,6 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
 
     suspend fun importJson(text: String) {
         val data = repo.importJson(text)
-        // A backup made before the income and insurance groups existed gets them now; a newer one keeps its own choices.
         repo.ensureDefaults()
         if (data.categories.none { it.groupName == Seed.OTHER_RECEIVED_GROUP || it.groupName == Seed.SET_ASIDE_GROUP }) {
             repo.arrangeGroups()

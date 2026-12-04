@@ -1,6 +1,5 @@
 package com.kosh.budget.domain.importer
 
-/** Small, forgiving CSV reader: quotes, embedded commas and new lines, and a guessed delimiter. */
 object Csv {
     fun parse(input: String): List<List<String>> {
         val text = input.removePrefix("﻿")

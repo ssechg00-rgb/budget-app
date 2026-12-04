@@ -92,7 +92,6 @@ fun ProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier, he
     }
 }
 
-/** One bar split into coloured parts, sized by value. Zero or negative parts are skipped. */
 @Composable
 fun SplitBar(parts: List<Pair<Long, Color>>, modifier: Modifier = Modifier, height: Dp = 14.dp) {
     val p = LocalPalette.current
@@ -116,7 +115,6 @@ fun SplitBar(parts: List<Pair<Long, Color>>, modifier: Modifier = Modifier, heig
     }
 }
 
-/** Small vertical bars, one per day. Bars start at [floor] so changes are easy to see. */
 @Composable
 fun DayBars(
     values: List<Long>,
@@ -218,7 +216,6 @@ fun MonthSwitcher(monthKey: Int, onPrev: () -> Unit, onNext: () -> Unit, subtitl
     }
 }
 
-/** The title now lives in the purple top bar drawn around every screen; only a subtitle line remains here. */
 @Composable
 @Suppress("UNUSED_PARAMETER")
 fun ScreenHeader(
@@ -240,7 +237,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.muted)
 }
 
-/** Pie-chart icon for the Insights tab, drawn so no extra icon library is needed. */
 @Composable
 fun PieGlyph(modifier: Modifier = Modifier) {
     val c = LocalContentColor.current

@@ -1,6 +1,5 @@
 package com.kosh.budget.domain.importer
 
-/** Some banks save an HTML table with an .xls name. This reads such tables into rows. */
 object HtmlTables {
     private val rowRe = Regex("""<tr[^>]*>(.*?)</tr>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val cellRe = Regex("""<t[dh][^>]*>(.*?)</t[dh]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

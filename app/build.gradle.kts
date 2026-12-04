@@ -7,8 +7,6 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// GitHub Actions sets GITHUB_RUN_NUMBER, so every build gets a higher version
-// and installs over the previous one without losing data.
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
@@ -23,8 +21,6 @@ android {
         versionName = "0.2.$buildNumber"
     }
 
-    // One fixed signing key for every build, so updates install over the old app.
-    // This repository is private; keep it that way.
     signingConfigs {
         create("kosh") {
             storeFile = rootProject.file("keystore/kosh.p12")
@@ -91,6 +87,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 

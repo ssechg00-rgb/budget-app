@@ -3,7 +3,6 @@ package com.kosh.budget.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Whole-app backup as a JSON file the user saves to the phone or Google Drive. */
 object Backup {
     data class Data(
         val accounts: List<Account>,

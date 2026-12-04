@@ -62,10 +62,12 @@ fun BalancesScreen(vm: MainViewModel) {
     val invest = visible.filter { it.type == AccountType.INVEST && shown(it) }
     val hidden = accounts.filter { it.archived }
     fun total(list: List<Account>): Long = list.sumOf { balances[it.id] ?: 0L }
-    // A card only takes money away: what you owe counts, a balance paid ahead does not.
-    val cardDue = visible.filter { it.type == AccountType.CARD }.sumOf { minOf(balances[it.id] ?: 0L, 0L) }
+    
+    // FIX: Net worth should include positive card balances (paid ahead), not just negative dues
+    val cardNet = visible.filter { it.type == AccountType.CARD }.sumOf { balances[it.id] ?: 0L }
     val bankTotal = total(banks)
-    val usable = bankTotal + total(visible.filter { it.type == AccountType.CASH || it.type == AccountType.WALLET }) + cardDue
+    val cashTotal = total(visible.filter { it.type == AccountType.CASH || it.type == AccountType.WALLET })
+    val usable = bankTotal + cashTotal + cardNet
     val invested = total(visible.filter { it.type == AccountType.INVEST })
 
     var editing by remember { mutableStateOf<Account?>(null) }
@@ -111,7 +113,7 @@ fun BalancesScreen(vm: MainViewModel) {
                     Text(fmt(usable + invested), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
                 }
                 Text(
-                    "Banks and cash after card dues " + fmt(usable) + ". Savings and investments " + fmt(invested) + ".",
+                    "Banks and cash, including card balances " + fmt(usable) + ". Savings and investments " + fmt(invested) + ".",
                     fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -218,7 +220,8 @@ private fun AccountSection(
     onEdit: (Account) -> Unit
 ) {
     val p = LocalPalette.current
-    val total = if (dues) list.sumOf { minOf(balances[it.id] ?: 0L, 0L) } else list.sumOf { balances[it.id] ?: 0L }
+    // FIX: Show true net balance for cards (including paid-ahead balances)
+    val total = list.sumOf { balances[it.id] ?: 0L }
     KCard(padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -277,11 +280,22 @@ fun AccountDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AccountType.all.forEach { t -> Pill(AccountType.label(t), type == t, onClick = { type = t }) }
+                    AccountType.all.forEach { t -> 
+                        Pill(AccountType.label(t), type == t, onClick = { 
+                            type = t
+                            // FIX: Strip stray minus if switching to CARD
+                            if (t == AccountType.CARD && openingText.startsWith("-")) {
+                                openingText = openingText.removePrefix("-")
+                            }
+                        }) 
+                    }
                 }
                 OutlinedTextField(
                     value = openingText,
-                    onValueChange = { v -> openingText = v.filter { it.isDigit() || it == '.' || it == '-' } },
+                    onValueChange = { v -> 
+                        // FIX: Prevent minus sign for CARD opening balance
+                        openingText = v.filter { it.isDigit() || it == '.' || (it == '-' && type != AccountType.CARD) } 
+                    },
                     label = {
                         Text(if (type == AccountType.CARD) "Amount owed on the opening date" else "Balance on the opening date")
                     },

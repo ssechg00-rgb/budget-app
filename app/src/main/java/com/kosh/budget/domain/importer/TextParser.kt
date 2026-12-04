@@ -3,7 +3,6 @@ package com.kosh.budget.domain.importer
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** Reads transactions out of statement text lines (from a PDF, or a CSV/Excel file without a clear header). */
 object TextParser {
     private val timeTok = Regex("""\b\d{1,2}:\d{2}(:\d{2})?(\s?[AaPp][Mm])?\b""")
     private val openingLine = Regex("""(?i)(opening balance|balance brought forward|brought forward|\bb/f\b|balance as on|balance as of)""")
@@ -25,7 +24,6 @@ object TextParser {
             n == 1 -> {
                 val a = amts[0]
                 amount = abs(a.value)
-                // Bank: -500 is a debit. Card: -500 is a credit (payment or refund).
                 debit = a.debit ?: if (a.value < 0) !card else null
             }
             n == 2 -> {
@@ -58,15 +56,10 @@ object TextParser {
             }
         }
         if (amount == 0L) return null
-        // Card statements list purchases as plain positive amounts; payments and refunds carry Cr or a minus.
         if (debit == null && card && balance == null) debit = true
         return RawTxn(date, amount, debit, text, balance)
     }
 
-    /**
-     * Statements with separate Debit and Credit columns print "-" in the empty one:
-     * "... - 25.00 - 39,550.10" is money out, "... - - 657.00 39,575.10" is money in.
-     */
     private fun dashDirection(rest: String, amts: List<AmountTok>): Boolean? {
         if (amts.size != 2) return null
         val between = standaloneDash.findAll(rest.substring(amts[0].end, amts[1].start)).count()
@@ -81,26 +74,19 @@ object TextParser {
         }
     }
 
-    /** "Opening balance", "Brought forward"... and not the "Closing balance" printed before it on the same line. */
     private fun isOpeningLine(ln: String): Boolean {
         val m = openingLine.find(ln) ?: return false
         val c = ln.indexOf("closing", ignoreCase = true)
         return c < 0 || c > m.range.first
     }
 
-    /** A short line holding only a transaction-type label, printed above the entry's date line (SBI: "DEP TFR"). */
     private val labelLine = Regex("""(?i)^(wdl\s+tfr|dep\s+tfr|cemtex\s+dep|debit|credit|to\s+transfer|by\s+transfer|atm\s+wdl|csh\s+dep|cash\s+(withdrawal|deposit)|chq\s+dep|clearing|int\.?\s*pd|interest|charges|reversal|ach\s*cr|ach\s*dr|achcr|achdr|nach|neft|imps|rtgs|upi|tfr|wdl|dep)(\s+(ach\s*cr|ach\s*dr|achcr|achdr|tfr|dep|wdl|credit|debit|nach|cr|dr))*$""")
-    // A single word on its own line is usually a wrapped column heading ("Debit", "Credit"), so only these count alone.
     private val soloLabels = setOf("achcr", "achdr", "clearing")
     private val summaryLine = Regex("""(?i)^(statement summary|summary of|account summary\s*:)""")
 
     private val terminator = Regex("""(?i)^chq(ue)?\.?\s*(no\.?)?\s*:""")
     private val stampDate = Regex("""\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b""")
 
-    /**
-     * Passbooks such as Canara's print the date in the middle of an entry's text, so some of the description sits
-     * above the date line and some below. Every entry ends with a "Chq:" line, which tells us where one entry stops.
-     */
     private fun parseTerminated(lines: List<String>, accountIsCard: Boolean): ParseResult {
         val raws = ArrayList<RawTxn>()
         var opening: Long? = null
@@ -157,15 +143,8 @@ object TextParser {
         return Resolve.finish(raws, opening)
     }
 
-
-    // ---- Statements that centre each entry's text around its date line (SBI e-statement) ----
-
-    /** Header cells that wrap onto their own lines, e.g. "Ref No/ Cheque No". */
     private val wrapNoise = Regex("""(?i)^(ref\.?\s*no\.?/?|cheque|chq\.?|no\.?|cheque\s*no\.?|ref\s*no\.?/?\s*cheque\s*no\.?|\(?\u20B9\)?\s*(debit|credit))$""")
-
-    /** Labels banks print on the first line of an entry. */
     private val entryStart = Regex("""(?i)^(wdl\s+tfr|dep\s+tfr|cemtex\s+dep|debit\b|credit\b|to\s+transfer|by\s+transfer|atm\s+wdl|cash\s+(withdrawal|deposit)|clearing)""")
-
     private val standaloneDash = Regex("""(?<!\S)-(?!\S)""")
 
     private fun norm(lines: List<String>): List<String> =
@@ -176,7 +155,6 @@ object TextParser {
         return Amounts.find(ln.substring(lead.second)).isNotEmpty()
     }
 
-    /** True when text lines sit above the first date line of the table, i.e. the entry text is centred on its date. */
     private fun looksCentered(lines: List<String>): Boolean {
         var head = 0
         var sawHeader = false
@@ -200,12 +178,6 @@ object TextParser {
         return sawHeader && head >= 1 && rows >= 3
     }
 
-    /**
-     * The lines between two date lines belong partly to the entry above (its lower half) and partly to the one
-     * below (its upper half). An entry's text is centred, so both halves are about as long; a label such as
-     * "WDL TFR" or "DEP TFR" marks exactly where the next entry begins. The empty "-" cells of the Debit and
-     * Credit columns also tell money in from money out, even for the first row, which has no balance to compare with.
-     */
     private fun parseCentered(lines: List<String>, accountIsCard: Boolean): ParseResult {
         var opening: Long? = null
         val dates = ArrayList<LocalDate>()
@@ -335,7 +307,6 @@ object TextParser {
                 continue
             }
 
-            // A line with no date and no amount right after a transaction usually continues its description.
             if (raws.isNotEmpty() && Amounts.find(ln).isEmpty() && !footer.containsMatchIn(ln) &&
                 !headerLine.containsMatchIn(ln) && !ln.contains(':') && ln.length < 120
             ) {

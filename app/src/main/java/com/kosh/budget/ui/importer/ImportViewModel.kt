@@ -38,11 +38,8 @@ data class ImportRow(
     val include: Boolean,
     val kind: String,
     val categoryId: Long?,
-    /** For a transfer: the other account. */
     val counterAccountId: Long?,
-    /** Id of the entry already in Kosh that this row matches, if any. */
     val duplicateOf: Long?,
-    /** For a duplicate: replace the existing entry with this one instead of skipping it. */
     val replace: Boolean,
     val reason: String,
     val uncertain: Boolean,
@@ -119,7 +116,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         var r = withContext(Dispatchers.Default) { PdfText.extract(app, file.bytes, "") }
         if (r is PdfText.Result.Locked) {
             val saved = app.secrets.allPdfPasswords()
-            // Try the password of the account named in the file name first, then every remembered one.
             val hint = AccountGuess.guess(file.name, accountList)?.id
             val order = saved.entries.sortedByDescending { it.key == hint }
             for ((id, pw) in order) {
@@ -137,7 +133,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         handlePdf(r)
     }
 
-    /** The user typed a password. [accountId] is the account to remember it for (null = do not remember). */
     fun submitPassword(password: String, accountId: Long?) {
         viewModelScope.launch {
             _busy.value = true
@@ -217,7 +212,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         _setBalance.value = balanceOffer() != null && res.balanceReliable
     }
 
-    /** The statement's closing balance, when it can be used to correct the account's balance. */
     fun balanceOffer(): BalanceOffer? {
         val res = _result.value ?: return null
         val target = targetAccount() ?: return null
@@ -237,13 +231,9 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
     }
 
     fun toggleInclude(id: Int) = update(id) { it.copy(include = !it.include) }
-
     fun setReplace(id: Int, on: Boolean) = update(id) { it.copy(replace = on, include = on) }
-
     fun setRemember(id: Int, on: Boolean) = update(id) { it.copy(remember = on) }
-
     fun setCategory(id: Int, categoryId: Long) = update(id) { it.copy(categoryId = categoryId, edited = true) }
-
     fun setCounter(id: Int, accountId: Long) = update(id) { it.copy(counterAccountId = accountId, edited = true) }
 
     fun setKind(id: Int, kind: String) = update(id) { row ->
@@ -261,7 +251,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
                     !it.archived && it.kind == catKind &&
                         it.name.equals(if (kind == EntryType.INCOME) "Other income" else "Other expenses", ignoreCase = true)
                 }
-                // Income is money in and an expense is money out, so the row's direction follows the choice.
                 val wantDebit = kind == EntryType.EXPENSE
                 val t = if (row.txn.isDebit != wantDebit) row.txn.copy(isDebit = wantDebit, uncertain = false) else row.txn
                 row.copy(txn = t, kind = kind, categoryId = other?.id, counterAccountId = null, edited = true)
@@ -269,7 +258,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         }
     }
 
-    /** The statement had this row the wrong way round (money in vs out). */
     fun flip(id: Int) {
         val target = targetAccount() ?: return
         _rows.value = _rows.value.map { row ->
@@ -285,11 +273,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         }
     }
 
-    /**
-     * Rows already in Kosh whose entry is still under a catch-all category ("Other income", "Other expenses"),
-     * or was saved the wrong way round (money in as money out), are replaced by this statement's row. Entries you categorised yourself stay as they are.
-     * Returns how many rows were switched to replace.
-     */
     fun replaceCatchAll(): Int {
         val byId = existing.associateBy { it.id }
         val names = categoryList.associate { it.id to it.name }
@@ -318,9 +301,6 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         return count
     }
 
-    fun includedCount(): Int = _rows.value.count { it.include }
-
-    /** Saves the ticked rows. [done] gets the number of entries added. */
     fun importNow(done: (Int) -> Unit, failed: (String) -> Unit) {
         val target = targetAccount() ?: return failed("Choose the account first.")
         viewModelScope.launch {

@@ -45,7 +45,6 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
     val stats = remember(month, entries, accMap, categories) { Stats.compute(month, entries, accMap, categories) }
     val q = query.trim().lowercase()
     val shown = remember(month, entries, filter, accMap, catMap, q) {
-        // While searching, every month is searched; otherwise just the month on screen.
         val pool = if (q.isEmpty()) entries.filter { it.monthKey == month } else entries
         pool.filter { e ->
             when (filter) {
@@ -64,7 +63,12 @@ fun EntriesScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
                 Money.plain(e.amount).contains(q)
         }
     }
-    val byDay = remember(shown) { shown.groupBy { it.date } }
+    
+    // FIX: Sort day groups explicitly so headers stay ordered during cross-month search
+    val byDay = remember(shown) {
+        shown.groupBy { it.date }.toSortedMap(compareByDescending { it })
+    }
+    
     val today = LocalDate.now()
 
     LazyColumn(

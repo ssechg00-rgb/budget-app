@@ -35,7 +35,6 @@ import com.kosh.budget.ui.components.PlainPlus
 import com.kosh.budget.ui.components.PlusBox
 import com.kosh.budget.ui.components.StatTile
 import com.kosh.budget.ui.components.TopBarMenu
-import com.kosh.budget.ui.theme.LocalMoneyFormat
 import com.kosh.budget.ui.theme.LocalPalette
 import java.time.LocalDate
 import java.util.Locale
@@ -52,7 +51,6 @@ fun HomeScreen(
     onOpenAccounts: () -> Unit = {}
 ) {
     val p = LocalPalette.current
-    @Suppress("UNUSED_VARIABLE") val fmtCode = LocalMoneyFormat.current
     val settings by vm.settings.collectAsState()
     val month by vm.month.collectAsState()
     val entries by vm.entries.collectAsState()
@@ -70,7 +68,10 @@ fun HomeScreen(
     var monthMenu by remember { mutableStateOf(false) }
     var accMenu by remember { mutableStateOf(false) }
 
-    val fmt: (Long) -> String = { Money.fmt(it) }
+    // FIX: Respect the number format setting
+    val indian = settings.numberFormat == "indian"
+    val fmt: (Long) -> String = { Money.format(it, indian) }
+
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val scoped = remember(entries, accFilter) {
         if (accFilter < 0L) entries else entries.filter { it.accountId == accFilter || it.toAccountId == accFilter }
@@ -156,7 +157,8 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
+            // FIX: Added keys to prevent scroll state loss
+            item(key = "rings") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     DonutRing(
                         fraction = if (income > 0L) (saved.toFloat() / income.toFloat()) else 0f,
@@ -176,7 +178,7 @@ fun HomeScreen(
                     }
                 }
             }
-            item {
+            item(key = "tiles") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TileRow(
                         "Income spent", if (income > 0L) String.format(Locale.ENGLISH, "%.2f %%", spent * 100.0 / income) else "—",
@@ -191,7 +193,7 @@ fun HomeScreen(
                     )
                 }
             }
-            item {
+            item(key = "filters") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { sortBySpent = !sortBySpent }) {
                         Text(if (sortBySpent) "Sort: most spent" else "Sort: default", color = p.accent, fontSize = 13.sp)
@@ -219,7 +221,7 @@ fun HomeScreen(
             }
 
             // Balance on the 1st of the month (not part of income)
-            item {
+            item(key = "balance-first") {
                 val firstDay = remember(month) { Stats.monthOf(month).atDay(1).toEpochDay() }
                 val onFirst = remember(accounts, entries, accFilter, firstDay) {
                     accounts.filter { !it.archived && Stats.isPool(it) && (accFilter < 0L || it.id == accFilter) }
@@ -262,7 +264,7 @@ fun HomeScreen(
             }
 
             // Net Disposable Income: salary and pay, dividends and cashback, and the credit card adjustment
-            item {
+            item(key = "income") {
                 SectionCard(
                     title = "Net Disposable Income", amount = fmt(income), amountColor = p.income, open = incomeOpen,
                     onToggle = { incomeOpen = !incomeOpen }, onAdd = { onAdd(EntryType.INCOME, 0L) }
@@ -300,7 +302,7 @@ fun HomeScreen(
             }
 
             // Money received that is not income: from other people, your own accounts, refunds, interest
-            item {
+            item(key = "other-received") {
                 val otherRows = incomeCats.filter { it.id in notCounted && (stats.incomeByCategory[it.id] ?: 0L) > 0L }
                     .sortedByDescending { stats.incomeByCategory[it.id] ?: 0L }
                 val otherTotal = otherRows.sumOf { stats.incomeByCategory[it.id] ?: 0L } + ownIn
@@ -320,7 +322,7 @@ fun HomeScreen(
             }
 
             // Money received for an expenditure: not income, and what was spent from it is not spending
-            item {
+            item(key = "held") {
                 val held = remember(month, scoped, outside) {
                     var received = 0L
                     var paid = 0L
@@ -349,7 +351,7 @@ fun HomeScreen(
             }
 
             // Spending
-            item {
+            item(key = "spending") {
                 SectionCard(
                     title = "Total Expenditure", amount = fmt(spent), amountColor = p.text, open = spendOpen,
                     onToggle = { spendOpen = !spendOpen }, onAdd = { onAdd(EntryType.EXPENSE, 0L) },
@@ -390,7 +392,7 @@ fun HomeScreen(
             }
 
             // Where the income went: spending, investments and insurance apart, and what is left in the bank
-            item {
+            item(key = "saved") {
                 val investedBy = remember(scoped, month, accMap) {
                     val m = LinkedHashMap<Long, Long>()
                     for (e in scoped) {

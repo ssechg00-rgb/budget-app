@@ -6,28 +6,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class AppSettings(
-    /** system, light, dark or black */
     val theme: String = "system",
     val accent: String = "purple",
-    /** indian (₹1,23,456) or intl (₹123,456) */
     val numberFormat: String = "intl",
-    /** Always show two decimals, like ₹1,205.00. */
     val showDecimals: Boolean = true,
-    /** Offer earlier descriptions while typing a new entry. */
     val showSuggestions: Boolean = true,
-    /** dd/MM/yyyy, MM/dd/yyyy, yyyy-MM-dd or d MMM yyyy */
     val dateFormat: String = "dd/MM/yyyy",
-    /** Ask for a fingerprint (or the phone's own lock) when Kosh opens. */
     val fingerprintLock: Boolean = true,
-    /** Ask for Kosh's own PIN when it opens. The PIN itself is kept encrypted, not here. */
     val pinLock: Boolean = false,
-    /** Seconds in the background before Kosh locks again. 0 = every time. */
     val lockTimeoutSec: Int = 30,
-    /** Hide Kosh from screenshots and the recent-apps screen. */
     val blockScreenshots: Boolean = false,
-    /** Share of income to keep (invested + saved in bank), in percent. */
     val goalPercent: Int = 50,
-    /** Salary received in the last days of a month counts for the next month. */
     val salaryNextMonth: Boolean = true
 )
 

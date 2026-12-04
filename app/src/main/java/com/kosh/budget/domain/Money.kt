@@ -4,17 +4,13 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.abs
 
-/** All money is stored as whole paise (Long) to avoid rounding errors. */
 object Money {
-    /** When true, amounts always show two decimals (₹1,205.00). Set from the app settings. */
     @Volatile
     var alwaysDecimals: Boolean = false
 
-    /** True for ₹1,23,456 style grouping. Set from the app settings. */
     @Volatile
     var indian: Boolean = false
 
-    /** Amount in the format chosen in Settings. */
     fun fmt(paise: Long): String = format(paise, indian)
 
     private fun group(n: Long, indian: Boolean): String {
@@ -32,7 +28,6 @@ object Money {
         return parts.joinToString(",") + "," + last3
     }
 
-    /** ₹1,23,456 (Indian) or ₹123,456 (international). Paise are shown only when not zero. */
     fun format(paise: Long, indian: Boolean): String {
         val negative = paise < 0
         val a = abs(paise)
@@ -43,7 +38,6 @@ object Money {
         return if (negative) "−$body" else body
     }
 
-    /** Plain number for text fields: 123450 → "1234.50", 120000 → "1200". */
     fun plain(paise: Long): String {
         val negative = paise < 0
         val a = abs(paise)
@@ -53,7 +47,6 @@ object Money {
         return if (negative) "-$body" else body
     }
 
-    /** "1,234.50" → 123450 paise. Null for empty, invalid or negative input. */
     fun parse(text: String): Long? {
         val v = parseSigned(text) ?: return null
         return if (v < 0) null else v

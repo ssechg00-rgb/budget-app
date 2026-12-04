@@ -2,7 +2,6 @@ package com.kosh.budget.domain.importer
 
 import kotlin.math.abs
 
-/** Settles whether each transaction is money in or out, and finds the statement's closing balance. */
 internal object Resolve {
     private val creditHints = listOf(
         "/CR/", " CR ", "BY TRANSFER", "BY CLEARING", "DEPOSIT", "CREDIT INTEREST", "INT.PD", "INT PD",
@@ -14,7 +13,6 @@ internal object Resolve {
         "POS ", "ACH D", " EMI", "DEBIT", "CHARGES", "SENT TO", "PAID TO", "WDL TFR", "ACHDR"
     )
 
-    /** True = debit, false = credit, null = no clue in the text. */
     fun hint(description: String): Boolean? {
         val u = " " + description.uppercase() + " "
         var creditAt = Int.MAX_VALUE
@@ -35,7 +33,6 @@ internal object Resolve {
         if (raws.isEmpty()) return ParseResult.EMPTY
         val n = raws.size
 
-        // Is the statement oldest-first or newest-first? Look at which way the balances fit the amounts.
         var asc = 0
         var desc = 0
         for (i in 0 until n - 1) {
@@ -77,8 +74,6 @@ internal object Resolve {
             }
             dirs[i] = chain ?: r.debit
             if (chain == null && r.debit != null) {
-                // Nothing proves the column guess (e.g. the first row with no opening balance printed).
-                // When the bank's own words clearly say the other way, follow the words and ask the user to check.
                 val h = hint(r.description)
                 if (h != null && h != r.debit) {
                     dirs[i] = h

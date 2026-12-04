@@ -96,13 +96,11 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
         action()
     }
 
-    // A statement shared into Kosh (or picked, or downloaded in the bank browser) opens the review screen.
     LaunchedEffect(pending) {
         if (pending != null && nav.currentDestination?.route != "import/review") {
             nav.navigate("import/review") { launchSingleTop = true }
         }
     }
-    // Every delete offers Undo.
     LaunchedEffect(Unit) {
         vm.deleted.collect { e ->
             val r = snack.showSnackbar("Entry deleted", actionLabel = "Undo", duration = SnackbarDuration.Short)
@@ -332,7 +330,6 @@ fun KoshAppNav(app: KoshApp, vm: MainViewModel) {
     }
 }
 
-/** The purple top bar around the older screens, with a menu or back button. */
 @Composable
 private fun Framed(
     title: String,

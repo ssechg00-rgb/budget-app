@@ -7,21 +7,15 @@ import com.kosh.budget.data.CategoryKind
 import com.kosh.budget.data.EntryType
 import com.kosh.budget.data.Seed
 
-/** What Kosh proposes for one statement row. The user can change any of it before importing. */
 data class Suggestion(
     val kind: String,
     val categoryId: Long?,
-    /** For a transfer: the other account (to-account for money out, from-account for money in). */
     val counterAccountId: Long?,
     val include: Boolean,
     val reason: String,
     val uncertain: Boolean = false
 )
 
-/**
- * Turns a statement description into a category (or a transfer between own accounts).
- * [rules] are the user's own corrections: key text -> "c:<categoryId>", "x:<accountId>" or "s" (skip).
- */
 object Categoriser {
     private class Kw(val words: List<String>, val category: String)
 
@@ -94,7 +88,6 @@ object Categoriser {
 
     private fun has(norm: String, toks: Set<String>, word: String): Boolean = when {
         word.contains(' ') || word.length >= 6 ->
-            // Statements wrap text at odd places ("TP ACH IND IANE"), so phrases and long words also match with the spaces taken out.
             norm.contains(word) || norm.replace(" ", "").contains(word.replace(" ", ""))
         word.contains('.') || word.contains('-') -> norm.contains(word)
         else -> word in toks
@@ -108,14 +101,11 @@ object Categoriser {
     private fun accountByName(accounts: List<Account>, type: String, part: String): Account? =
         accounts.firstOrNull { !it.archived && it.type == type && it.name.lowercase().contains(part) }
 
-    // ---- Reading the usual statement description layouts ----
-
     private val upiRe = Regex("""(?i)(?:^|[\s\-])(?:UPI|PI|I)\s*/\s*(DR|CR)\s*/\s*[\d ]*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
     private val mbRe = Regex("""(?i)^\s*MB\s*/\s*\d+\s*/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)/\s*([^/]*)""")
     private val neftStarRe = Regex("""(?i)(?:NEF\s?T|IMPS|RTGS)\s*\*\s*[A-Z]{4}[0O]\w{6}\s*\*[^*]*\*\s*([^*/]+?)\s*(?:--|\*|/|$)""")
     private val neftRe = Regex("""(?i)^\s*(?:NEFT|IMPS|RTGS)[^-]*-[^-]*-\s*[A-Z]{4}0\w{6}\s*-\s*(.+?)\s*(?:--|/|$)""")
 
-    /** Fixed, friendlier names for descriptions banks print in the same way every time. */
     private val pretty = listOf(
         Regex("""(?i)apy\s*contri""") to "APY pension contribution",
         Regex("""(?i)rd\s*drawdown|ib\s*instl\s*pay\s*to\s*rd""") to "RD instalment",
@@ -144,19 +134,16 @@ object Categoriser {
 
     private fun squash(s: String): String = s.lowercase().filter { it.isLetter() }
 
-    /** SBI's own entry label ("WDL TFR", "DEP TFR") and the "AT 06550 DRM OFFICE(KATIHAR)" tail say nothing about what the money was for. */
     private val bankLabelRe = Regex("""(?i)\b(?:wdl|dep)\s+tfr\b""")
     private val branchTailRe = Regex("""(?i)\s+at\s+\d{4,}\b.*$""")
 
     private fun clean(desc: String): String =
         desc.replace(bankLabelRe, " ").replace(branchTailRe, " ").replace(Regex("""\s+"""), " ").trim()
 
-    /** SBI's "Transfer to Family or Friends" credit, which names the sender after "OF": "... 0030229030385 OF Ms. RENU KUMARI". */
     private val familyRe = Regex("""(?i)transfer\s+to\s+family.*?\bOF\s+(?:(?:Mr|Mrs|Ms|Miss|Shri|Smt|Dr)\.?\s+)?([A-Za-z][A-Za-z .]{2,40}?)\s*$""")
 
     private fun familySender(desc: String): String? = familyRe.find(clean(desc))?.groupValues?.get(1)?.trim()
 
-    /** An ACH credit from a company: "CEMTEX DEP ACHCr HDFC01442000011499 RHI MAGNESITA INDIA". */
     private val achCrRe = Regex("""(?i)ACH\s*CR\s+\S*\d\S*\s+(.+)$""")
 
     private fun achPayer(desc: String): String? =
@@ -166,7 +153,6 @@ object Categoriser {
             ?.replace(Regex("""\s+"""), " ")?.trim()
             ?.takeIf { it.count(Char::isLetter) >= 3 }
 
-    /** True when a UPI payment is to or from the account holder's own name, so it is a move between own accounts. */
     private fun isSelfUpi(desc: String, holder: String?): Boolean {
         if (holder.isNullOrBlank()) return false
         val m = upiRe.find(desc) ?: return false
@@ -174,7 +160,6 @@ object Categoriser {
         val parts = holder.lowercase().split(Regex("""[^a-z]+""")).filter { it.length >= 3 }
         if (parts.isEmpty()) return false
         if (parts.all { seg.contains(it.take(5)) }) return true
-        // Banks cut the name short ("PADMA PA" for PADMA PARAG), so also accept the start of the full name, either way round.
         val straight = parts.joinToString("")
         val reversed = parts.reversed().joinToString("")
         val head = squash(m.groupValues[2])
@@ -186,7 +171,6 @@ object Categoriser {
     private fun looksLikePerson(name: String): Boolean =
         name.count { it.isLetter() } >= 3 && name.none { it.isDigit() } && !companyWords.containsMatchIn(name)
 
-    /** Drops an account number and the "AT <branch code> <branch>" tail that some banks add after a payee name. */
     private fun tidyName(s: String): String =
         s.replace(Regex("""(?i)\s+at\s+\d{4,}.*$"""), " ")
             .replace(Regex("""\b\d{5,}\b"""), " ")
@@ -194,7 +178,6 @@ object Categoriser {
 
     private fun upiName(desc: String): String? = upiRe.find(desc)?.groupValues?.get(2)?.trim()?.takeIf { it.any(Char::isLetter) }
 
-    /** A word from the description that identifies a merchant, used to remember the user's choice. */
     fun merchantKey(description: String): String {
         val d = clean(description)
         val seg: String? = when {
@@ -223,7 +206,6 @@ object Categoriser {
         s.lowercase().split(' ').filter { it.isNotEmpty() }
             .joinToString(" ") { w -> if (w in acronyms) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
 
-    /** A short readable name for a statement description, e.g. "UPI/DR/412/SWIGGY LTD/YESB" -> "Swiggy Ltd". */
     fun title(description: String): String {
         val d = clean(description)
         if (d.isEmpty()) return ""
@@ -263,10 +245,6 @@ object Categoriser {
         return (if (out.isEmpty()) d else out).take(40)
     }
 
-    /**
-     * When one of the user's remembered choices names an income source (money in) or an expense (money out),
-     * the direction it implies: true = money out. Null when no rule applies or the rule is a transfer.
-     */
     fun ruleDirection(t: ParsedTxn, rules: Map<String, String>, categories: List<Category>): Boolean? {
         val norm = clean(t.description).lowercase()
         val rule = rules.entries.filter { it.key.length >= 4 && norm.contains(it.key) }.maxByOrNull { it.key.length } ?: return null
@@ -291,7 +269,6 @@ object Categoriser {
         val kind = if (debit) CategoryKind.EXPENSE else CategoryKind.INCOME
         val entryKind = if (debit) EntryType.EXPENSE else EntryType.INCOME
 
-        // 1. The user's own rules win (the longest matching key is the most specific).
         val rule = rules.entries.filter { it.key.length >= 4 && norm.contains(it.key) }.maxByOrNull { it.key.length }
         if (rule != null) {
             val v = rule.value
@@ -308,7 +285,6 @@ object Categoriser {
             }
         }
 
-        // 1b. A UPI payment to or from the account holder's own name is a move between own accounts.
         if (target.type != AccountType.INVEST && isSelfUpi(t.description, holder)) {
             val code = upiRe.find(t.description)?.groupValues?.get(3)?.replace(" ", "")?.lowercase().orEmpty()
             val part = bankByCode[code]
@@ -324,7 +300,6 @@ object Categoriser {
             }
         }
 
-        // 2. Credits.
         if (!debit) {
             val refundish = anyHas(norm, toks, listOf("refund", "reversal", "reversed", "cashback", "cash back"))
             if (target.type == AccountType.CARD && !refundish && anyHas(norm, toks, cardPaymentCredit)) {
@@ -370,7 +345,6 @@ object Categoriser {
             }
             val up = upiRe.find(t.description)
             if (up != null && up.groupValues[1].equals("CR", ignoreCase = true)) {
-                // Money back from a shop or service you normally pay is almost always a refund.
                 val who = (up.groupValues[2] + " " + up.groupValues[4]).lowercase()
                 val whoToks = tokens(who)
                 if (expenseKw.any { k -> anyHas(who, whoToks, k.words) }) {
@@ -393,7 +367,6 @@ object Categoriser {
             return Suggestion(EntryType.INCOME, other?.id, null, true, "Money received — please check the source", uncertain = true)
         }
 
-        // 3. Debits that are not spending.
         if (anyHas(norm, toks, chargeWords)) {
             val c = catByName(categories, "Other dues", kind)
             if (c != null) return Suggestion(EntryType.EXPENSE, c.id, null, true, "Bank charge")
@@ -425,7 +398,6 @@ object Categoriser {
             }
         }
 
-        // 4. Ordinary spending.
         for (k in expenseKw) {
             if (anyHas(norm, toks, k.words)) {
                 val c = catByName(categories, k.category, kind)

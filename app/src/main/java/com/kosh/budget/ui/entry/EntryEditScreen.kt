@@ -73,6 +73,10 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
     val entries by vm.entries.collectAsState()
     val context = LocalContext.current
 
+    // FIX: Respect the number format setting for the live preview
+    val indian = settings.numberFormat == "indian"
+    val fmt: (Long) -> String = { Money.format(it, indian) }
+
     var type by remember { mutableStateOf(initialType) }
     var amountText by remember { mutableStateOf("") }
     var categoryId by remember { mutableStateOf<Long?>(null) }
@@ -311,7 +315,8 @@ fun EntryEditScreen(vm: MainViewModel, entryId: Long, initialType: String, initi
                     }
                     Spacer(Modifier.weight(1f))
                     if (Calc.isExpression(amountText) && evaluated != null) {
-                        Text("= " + Money.fmt(evaluated), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.income)
+                        // FIX: Using the formatted variable instead of Money.fmt
+                        Text("= " + fmt(evaluated), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.income)
                     }
                 }
             }

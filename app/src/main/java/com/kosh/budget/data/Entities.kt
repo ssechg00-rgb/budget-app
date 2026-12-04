@@ -39,9 +39,7 @@ data class Account(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val type: String,
-    /** Balance on the opening date, in paise. For credit cards a negative value is the amount owed. */
     val openingBalance: Long = 0,
-    /** LocalDate.toEpochDay() */
     val openingDate: Long,
     val archived: Boolean = false,
     val sortOrder: Int = 0
@@ -64,11 +62,8 @@ data class Category(
 data class Entry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: String,
-    /** Always positive, in paise. */
     val amount: Long,
-    /** LocalDate.toEpochDay() */
     val date: Long,
-    /** yyyymm of the month this entry counts towards. */
     val monthKey: Int,
     val accountId: Long,
     val toAccountId: Long? = null,

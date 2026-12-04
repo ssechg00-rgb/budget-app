@@ -21,7 +21,6 @@ object DateParse {
         null
     }
 
-    /** Reads a date at the very start of [s]. Returns the date and the index just after it. */
     fun findLeading(s: String): Pair<LocalDate, Int>? {
         val t = s
         iso.find(t)?.let { m ->
@@ -47,7 +46,6 @@ object DateParse {
         return LocalDate.of(1899, 12, 30).plusDays(v.toLong())
     }
 
-    /** A whole table cell as a date, allowing a trailing time. Excel serial numbers only when [allowSerial]. */
     fun tryParse(cell: String, allowSerial: Boolean): LocalDate? {
         val s = cell.trim()
         if (s.isEmpty()) return null

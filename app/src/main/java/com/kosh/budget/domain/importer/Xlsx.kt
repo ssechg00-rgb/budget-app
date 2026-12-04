@@ -6,7 +6,6 @@ import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** Reads the cells of .xlsx workbooks (no formulas or styles needed) into plain text rows. */
 object Xlsx {
     fun isXlsx(bytes: ByteArray): Boolean =
         bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
@@ -32,7 +31,6 @@ object Xlsx {
         return n - 1
     }
 
-    /** One list of rows per worksheet, in file order. */
     fun readSheets(bytes: ByteArray): List<List<List<String>>> {
         val files = HashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
