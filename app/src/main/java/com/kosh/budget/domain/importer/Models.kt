@@ -30,7 +30,6 @@ data class ParseResult(
 sealed class Extracted {
     class Rows(val rows: List<List<String>>) : Extracted()
     class Lines(val lines: List<String>) : Extracted()
-    class Sms(val text: String) : Extracted()
 }
 
 internal data class RawTxn(

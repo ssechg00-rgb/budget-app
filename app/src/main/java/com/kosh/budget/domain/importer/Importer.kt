@@ -31,12 +31,10 @@ object Importer {
         is Extracted.Rows -> TableParser.parse(x.rows, accountIsCard)
             ?: TextParser.parse(x.rows.map { it.joinToString("  ") }, accountIsCard)
         is Extracted.Lines -> TextParser.parse(x.lines, accountIsCard)
-        is Extracted.Sms -> SmsParser.parse(x.text, today)
     }
 
     fun plainText(x: Extracted): String = when (x) {
         is Extracted.Rows -> x.rows.joinToString("\n") { it.joinToString("  ") }
         is Extracted.Lines -> x.lines.joinToString("\n")
-        is Extracted.Sms -> x.text
     }
 }

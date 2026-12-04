@@ -167,7 +167,7 @@ fun SettingsScreen(
                 ToolRow("Export entries (CSV)", "Every entry as a spreadsheet file that opens in Excel.") {
                     saveCsv.launch("kosh-entries-${LocalDate.now()}.csv")
                 }
-                ToolRow("Import statement", "Read a bank, UPI or credit card statement (PDF, Excel, CSV, SMS).", onClick = onImport)
+                ToolRow("Import statement", "Read a bank, UPI or credit card statement (PDF, Excel or CSV).", onClick = onImport)
                 ToolRow("Statement passwords", "Passwords Kosh remembers for protected PDFs.", onClick = onPasswords)
                 ToolRow("Categories & income sources", "Add, rename or hide categories such as salary, rent, dividends.", onClick = onCategories)
                 ToolRow("Application reset", "Delete all entries, budgets and accounts and start again.", danger = true) { confirmReset = true }

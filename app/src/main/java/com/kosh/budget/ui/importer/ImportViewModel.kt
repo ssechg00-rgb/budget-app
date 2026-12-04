@@ -92,9 +92,7 @@ class ImportViewModel(private val app: KoshApp, val file: PickedFile) : ViewMode
         categoryList = repo.categoriesSnapshot()
         existing = repo.entriesSnapshot()
         rules = app.rules.all()
-        val text = file.text
         when {
-            text != null -> afterExtract(Extracted.Sms(text))
             PdfText.isPdf(file.bytes) -> openPdf()
             else -> {
                 val x = withContext(Dispatchers.Default) {

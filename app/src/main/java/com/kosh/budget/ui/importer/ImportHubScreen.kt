@@ -34,7 +34,6 @@ fun ImportHubScreen(vm: MainViewModel, onBack: () -> Unit, onBank: () -> Unit, o
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pasteOpen by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -67,9 +66,6 @@ fun ImportHubScreen(vm: MainViewModel, onBack: () -> Unit, onBank: () -> Unit, o
             HubCard("Open my bank's website", "Log in inside Kosh, download the statement, and Kosh picks it up. Kosh never sees or stores your login.") {
                 onBank()
             }
-            HubCard("Paste bank SMS", "Copy transaction messages from your Messages app and paste them here.") {
-                pasteOpen = true
-            }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.surface).padding(14.dp)) {
                 Text("From Gmail or any app", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.text)
                 Spacer(Modifier.height(4.dp))
@@ -85,13 +81,6 @@ fun ImportHubScreen(vm: MainViewModel, onBack: () -> Unit, onBank: () -> Unit, o
         }
     }
 
-    if (pasteOpen) PasteDialog(
-        onDismiss = { pasteOpen = false },
-        onImport = { text ->
-            pasteOpen = false
-            vm.offerFile(PickedFile("Pasted messages", ByteArray(0), text))
-        }
-    )
 }
 
 @Composable
@@ -104,30 +93,4 @@ private fun HubCard(title: String, body: String, onClick: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text(body, fontSize = 13.sp, color = p.muted)
     }
-}
-
-@Composable
-private fun PasteDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
-    val p = LocalPalette.current
-    var text by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = p.surface,
-        title = { Text("Paste bank messages", color = p.text) },
-        text = {
-            Column {
-                Text("Paste one or many messages, such as “Rs 450.00 debited from A/c XX1234 on 12-10-26 …”.", fontSize = 13.sp, color = p.muted)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                    placeholder = { Text("Paste here") }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank()) { Text("Read messages", color = p.accent) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = p.muted) } }
-    )
 }

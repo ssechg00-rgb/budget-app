@@ -138,9 +138,6 @@ class MainActivity : FragmentActivity() {
                     Toast.makeText(this@MainActivity, "Could not open that file.", Toast.LENGTH_LONG).show()
                 }
             }
-        } else if (action == Intent.ACTION_SEND) {
-            val text = i.getStringExtra(Intent.EXTRA_TEXT)
-            if (!text.isNullOrBlank()) vm.offerFile(PickedFile("Shared messages", ByteArray(0), text))
         }
         i.action = null
     }
