@@ -72,6 +72,16 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
                 }
                 prefs.edit().putBoolean("interestV1", true).apply()
             }
+            if (!prefs.getBoolean("finSavV1", false)) {
+                // "Investments & insurance" is now "Financial savings", as in iSaveMoney.
+                for (c in repo.categoriesSnapshot()) {
+                    if (c.groupName == Seed.OLD_SET_ASIDE_GROUP) {
+                        val name = if (c.name == Seed.GROUP_BUDGET_PREFIX + Seed.OLD_SET_ASIDE_GROUP) Seed.GROUP_BUDGET_PREFIX + Seed.SET_ASIDE_GROUP else c.name
+                        repo.saveCategory(c.copy(groupName = Seed.SET_ASIDE_GROUP, name = name))
+                    }
+                }
+                prefs.edit().putBoolean("finSavV1", true).apply()
+            }
             if (!prefs.getBoolean("groupsV1", false)) {
                 repo.arrangeGroups()
                 prefs.edit().putBoolean("groupsV1", true).apply()

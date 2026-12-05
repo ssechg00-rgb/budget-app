@@ -45,7 +45,7 @@ fun BudgetScreen(vm: MainViewModel, monthKey: Int, onDone: () -> Unit) {
     val expenseCats = categories.filter {
         it.kind == CategoryKind.EXPENSE && !it.archived && it.id !in outside && !Stats.isGroupBudget(it)
     }
-    // Investments & insurance comes last, as iSaveMoney's "Financial savings".
+    // Financial savings comes last, as in iSaveMoney.
     val groups = expenseCats.groupBy { it.groupName }.let { g ->
         val saving = g[Seed.SET_ASIDE_GROUP] ?: emptyList()
         g.filterKeys { it != Seed.SET_ASIDE_GROUP }.toList() + listOf(Seed.SET_ASIDE_GROUP to saving)

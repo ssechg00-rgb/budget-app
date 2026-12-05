@@ -110,14 +110,15 @@ fun HomeScreen(
     val outgo = spent + stats.invested + stats.insured
     val provisional = Stats.provisional(income, outgo, budgetAll, settings.provisionalFixed)
     var info by remember { mutableStateOf<String?>(null) }
-    val remaining = if (totalBudget > 0L) totalBudget - spent else income - spent
+    // Total Expenditure includes Financial savings (RD, FD, PPF, NPS, SIP, insurance), as in iSaveMoney.
+    val remaining = if (budgetAll > 0L) budgetAll - outgo else income - outgo
     val keptPct = if (income > 0L) ((kept * 100.0) / income).roundToInt() else null
     val goal = settings.goalPercent
 
-    val ringBase = if (totalBudget > 0L) totalBudget else income
+    val ringBase = if (budgetAll > 0L) budgetAll else income
     val spentPct = when {
-        ringBase > 0L -> spent * 100.0 / ringBase
-        spent > 0L -> 100.0
+        ringBase > 0L -> outgo * 100.0 / ringBase
+        outgo > 0L -> 100.0
         else -> 0.0
     }
     val spentColor = when {
@@ -195,7 +196,7 @@ fun HomeScreen(
             item(key = "tiles") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TileRow(
-                        "Income spent", if (income > 0L) String.format(Locale.ENGLISH, "%.2f %%", spent * 100.0 / income) else "—",
+                        "Income spent", if (income > 0L) String.format(Locale.ENGLISH, "%.2f %%", outgo * 100.0 / income) else "—",
                         "Remaining to spend", fmt(remaining), rightColor = if (remaining < 0L) p.danger else Color.Unspecified
                     )
                     TileRow(
@@ -203,7 +204,7 @@ fun HomeScreen(
                         rightColor = if (provisional < 0L) p.danger else Color.Unspecified,
                         onLeft = { info = "ndi" }, onRight = { info = "provisional" }
                     )
-                    TileRow("Total Expenditure", fmt(spent), "Total budgeted", fmt(totalBudget))
+                    TileRow("Total Expenditure", fmt(outgo), "Total budgeted", fmt(budgetAll))
                     TileRow(
                         "Invested & insured", fmt(stats.putAside),
                         "Saved + invested", if (keptPct != null) "$keptPct% · goal $goal%" else "—",
@@ -328,9 +329,9 @@ fun HomeScreen(
             // Spending
             item(key = "spending") {
                 SectionCard(
-                    title = "Total Expenditure", amount = fmt(spent), amountColor = p.text, open = spendOpen,
+                    title = "Total Expenditure", amount = fmt(outgo), amountColor = p.text, open = spendOpen,
                     onToggle = { spendOpen = !spendOpen }, onAdd = { onAdd(EntryType.EXPENSE, 0L) },
-                    belowHeader = { BudgetBar(spent, totalBudget, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }
+                    belowHeader = { BudgetBar(outgo, budgetAll, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }
                 ) {
                     val groups = expenseCats.groupBy { it.groupName }.entries.toList().let { list ->
                         if (sortBySpent) list.sortedByDescending { e -> e.value.sumOf { stats.spentByCategory[it.id] ?: 0L } } else list
@@ -359,6 +360,38 @@ fun HomeScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                    // Financial savings: money moved into RD, FD, PPF, NPS, demat... and insurance, like iSaveMoney's group.
+                    val investedBy = LinkedHashMap<Long, Long>()
+                    for (e in scoped) {
+                        if (e.monthKey != month || e.type != EntryType.TRANSFER) continue
+                        val to = e.toAccountId?.let { accMap[it] } ?: continue
+                        if (to.type == AccountType.INVEST && accMap[e.accountId]?.type != AccountType.INVEST) {
+                            investedBy[to.id] = (investedBy[to.id] ?: 0L) + e.amount
+                        }
+                    }
+                    GroupBlock(
+                        name = "Financial savings", spent = stats.putAside,
+                        planned = Stats.groupPlanned(Seed.SET_ASIDE_GROUP, categories, planned), fmt = fmt,
+                        onOpen = { onOpenDetail("group", Seed.SET_ASIDE_GROUP) },
+                        onAdd = { onAdd(EntryType.TRANSFER, 0L) }
+                    ) {
+                        if (!compact) {
+                            for ((id, amt) in investedBy) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                                    Text(accMap[id]?.name ?: "Investment", fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
+                                    Text(fmt(amt), fontSize = 13.sp, color = p.text)
+                                }
+                            }
+                            for (c in categories.filter { (stats.insuredByCategory[it.id] ?: 0L) > 0L }) {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { onOpenDetail("cat", c.id.toString()) }.padding(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text(c.name, fontSize = 13.sp, color = p.muted, modifier = Modifier.weight(1f))
+                                    Text(fmt(stats.insuredByCategory[c.id] ?: 0L), fontSize = 13.sp, color = p.text)
                                 }
                             }
                         }

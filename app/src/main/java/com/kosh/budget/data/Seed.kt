@@ -8,7 +8,9 @@ object Seed {
     const val RECEIVED_FOR_EXPENDITURE = "Received for expenditure"
     const val INCOME_GROUP = "Income"
     const val OTHER_RECEIVED_GROUP = "Other money received"
-    const val SET_ASIDE_GROUP = "Investments & insurance"
+    const val SET_ASIDE_GROUP = "Financial savings"
+    /** The name this group had before it was called Financial savings, as in iSaveMoney. */
+    const val OLD_SET_ASIDE_GROUP = "Investments & insurance"
     val COUNTED_INCOME = setOf("salary", "arrears", "allowances & claims", "dividend", "interest", "cashback & rewards")
     const val SPENT_FROM_RECEIVED = "Spent from money received"
     /** Booked inside an investment account when its value is updated; never part of income or spending. */
