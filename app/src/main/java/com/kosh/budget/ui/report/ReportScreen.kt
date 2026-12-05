@@ -50,10 +50,10 @@ fun ReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val indian = appSettings.numberFormat == "indian"
     val today = LocalDate.now()
 
-    val html = remember(tab, month, entries, accounts, categories, budgets, indian) {
+    val html = remember(tab, month, entries, accounts, categories, budgets, indian, appSettings.provisionalFixed) {
         val fmt: (Long) -> String = { Money.format(it, indian) }
         if (tab == 0) {
-            Reports.monthlyHtml(Reports.monthly(month, entries, accounts, categories, budgets, today), fmt)
+            Reports.monthlyHtml(Reports.monthly(month, entries, accounts, categories, budgets, today, appSettings.provisionalFixed), fmt)
         } else {
             Reports.yearlyHtml(Reports.yearly(entries, accounts, today), Reports.netWorth(entries, accounts, today), fmt)
         }

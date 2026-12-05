@@ -34,11 +34,13 @@ object Reports {
         val totalSpent: Long,
         val totalBudget: Long,
         val balances: List<BalanceRow>,
-        val endLabel: String
+        val endLabel: String,
+        val provisionalFixed: Boolean = false
     ) {
         val ndi: Long get() = stats.income
         val expectedSaving: Long get() = ndi - totalSpent
-        val actualSaving: Long get() = ndi - totalBudget
+        /** iSaveMoney's Actual Saving is the Provisional balance: NDI − budget, or NDI − spending once over budget. */
+        val actualSaving: Long get() = Stats.provisional(ndi, totalSpent, totalBudget, provisionalFixed)
     }
 
     /** A bank account whose balance was never set; its figures would be made up. */
@@ -50,7 +52,8 @@ object Reports {
         accounts: List<Account>,
         categories: List<Category>,
         budgets: List<Budget>,
-        today: LocalDate
+        today: LocalDate,
+        provisionalFixed: Boolean = false
     ): Monthly {
         val accMap = accounts.associateBy { it.id }
         val catMap = categories.associateBy { it.id }
@@ -80,12 +83,12 @@ object Reports {
             it.type == EntryType.EXPENSE && it.categoryId !in outside && it.categoryId !in setAside && !isInvest(it.accountId)
         }
         val expenseCats = categories.filter { it.kind == CategoryKind.EXPENSE && it.id !in outside && it.id !in setAside }
-        val groupNames = (expenseCats.filter { !it.archived }.map { it.groupName } +
+        val groupNames = (expenseCats.filter { !it.archived || Stats.isGroupBudget(it) }.map { it.groupName } +
             spending.mapNotNull { e -> e.categoryId?.let { catMap[it]?.groupName } }).distinct()
         val expenseGroups = groupNames.map { g ->
             val ids = expenseCats.filter { it.groupName == g }.map { it.id }.toSet()
             val es = spending.filter { it.categoryId in ids }
-            Group(g, ids.sumOf { planned[it] ?: 0L }, es.sumOf { it.amount }, es.map(::line))
+            Group(g, Stats.groupPlanned(g, categories, planned), es.sumOf { it.amount }, es.map(::line))
         }.filter { it.budget > 0L || it.spent > 0L }
 
         // Financial savings: money moved into RD, FD, PPF, NPS, demat..., and insurance premiums.
@@ -100,7 +103,7 @@ object Reports {
                 line(e)
             }
         }
-        val savingsGroup = Group("Financial savings", setAside.sumOf { planned[it] ?: 0L }, saved.sumOf { it.amount }, savingsLines)
+        val savingsGroup = Group("Financial savings", Stats.groupPlanned(Seed.SET_ASIDE_GROUP, categories, planned), saved.sumOf { it.amount }, savingsLines)
 
         val totalSpent = expenseGroups.sumOf { it.spent } + savingsGroup.spent
         val totalBudget = expenseGroups.sumOf { it.budget } + savingsGroup.budget
@@ -118,7 +121,7 @@ object Reports {
             }
             .filter { r -> r.account.type == AccountType.BANK || (r.onFirst ?: 0L) != 0L || (r.atEnd ?: 0L) != 0L }
         val endLabel = if (endDay == ym.atEndOfMonth()) "End of month" else "Today"
-        return Monthly(monthKey, stats, counted, other, expenseGroups, savingsGroup, totalSpent, totalBudget, balances, endLabel)
+        return Monthly(monthKey, stats, counted, other, expenseGroups, savingsGroup, totalSpent, totalBudget, balances, endLabel, provisionalFixed)
     }
 
     private fun typeOrder(t: String) = when (t) {
@@ -263,10 +266,10 @@ object Reports {
             if (s.cardRepaid > 0L) sb.append("<tr><td></td><td>Card bills paid (last month's borrowing)</td><td class='n neg'>−${fmt(s.cardRepaid)}</td><td></td><td></td><td></td></tr>")
         }
         if (r.incomeGroups.isEmpty() && s.cardBorrowed == 0L && s.cardRepaid == 0L) {
-            sb.append("<tr><td colspan='6' class='muted'>No salary, dividend or cashback in this month yet.</td></tr>")
+            sb.append("<tr><td colspan='6' class='muted'>No salary, dividend, interest or cashback in this month yet.</td></tr>")
         }
         sb.append("<tr class='t'><td colspan='2'>Net Disposable Income</td><td class='${cls(r.ndi)}'>${fmt(r.ndi)}</td><td></td><td></td><td></td></tr></table>")
-        sb.append("<div class='note'>Salary, dividends and cashback, plus credit card spending (borrowed from next month) less the card bills paid.</div>")
+        sb.append("<div class='note'>Salary, dividends, interest and cashback, plus credit card spending (borrowed from next month) less the card bills paid.</div>")
         if (r.otherReceived.isNotEmpty()) {
             sb.append("<table><tr><th>Date</th><th>Other money received (not in Net Disposable Income)</th><th class='n'>Actual</th><th></th><th></th><th>Account</th></tr>")
             for (g in r.otherReceived) {
@@ -291,7 +294,8 @@ object Reports {
         sb.append("<h2>Net Saving</h2><table><tr><th></th><th class='n'>Expected Saving</th><th class='n'>Actual Saving</th><th class='n'>Offset</th></tr>")
         sb.append("<tr class='t'><td>Net Saving</td><td class='${cls(r.expectedSaving)}'>${fmt(r.expectedSaving)}</td><td class='${cls(r.actualSaving)}'>${fmt(r.actualSaving)}</td><td class='${cls(offset)}'>${fmt(offset)}</td></tr></table>")
         sb.append("<div class='note'>Expected Saving = Net Disposable Income − what was spent and saved (this is what stays in the bank). " +
-            "Actual Saving = Net Disposable Income − the full budget. Offset = the budget not used.</div>")
+            "Actual Saving (Provisional balance) = Net Disposable Income − Total budgeted, or − Total expenditure once spending goes over the budget. " +
+            "Offset = Actual − Expected.</div>")
 
         // Balances
         sb.append("<h2>Bank balances and savings</h2><table><tr><th>Account</th><th></th><th class='n'>On 1st</th><th class='n'>${r.endLabel}</th><th class='n'>Change</th><th></th></tr>")

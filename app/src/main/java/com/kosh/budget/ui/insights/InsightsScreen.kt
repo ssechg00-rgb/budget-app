@@ -61,6 +61,7 @@ fun InsightsScreen(vm: MainViewModel) {
     ) {
         item { ScreenHeader("Insights") }
         item { MonthSwitcher(month, onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) }) }
+        item { SavedCard(current, entries, accMap, categories, fmt) }
         item { KeptCard(six, settings.goalPercent) }
         item {
             BreakdownCard(
@@ -183,5 +184,53 @@ private fun BreakdownCard(
                 ProgressBar(if (total > 0L) amount.toFloat() / total.toFloat() else 0f, color)
             }
         }
+    }
+}
+
+/** What is left in the bank this month: Net Disposable Income less spending, investments and insurance. */
+@Composable
+private fun SavedCard(
+    m: MonthStats,
+    entries: List<com.kosh.budget.data.Entry>,
+    accMap: Map<Long, com.kosh.budget.data.Account>,
+    categories: List<com.kosh.budget.data.Category>,
+    fmt: (Long) -> String
+) {
+    val p = LocalPalette.current
+    val investedBy = remember(entries, m.monthKey, accMap) {
+        val out = LinkedHashMap<Long, Long>()
+        for (e in entries) {
+            if (e.monthKey != m.monthKey || e.type != com.kosh.budget.data.EntryType.TRANSFER) continue
+            val to = e.toAccountId?.let { accMap[it] } ?: continue
+            if (to.type == com.kosh.budget.data.AccountType.INVEST && accMap[e.accountId]?.type != com.kosh.budget.data.AccountType.INVEST) {
+                out[to.id] = (out[to.id] ?: 0L) + e.amount
+            }
+        }
+        out
+    }
+    val saved = m.saved
+    KCard {
+        Text("Saved in bank this month", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+        Text(fmt(saved), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = if (saved < 0L) p.danger else p.income)
+        Spacer(Modifier.height(8.dp))
+        @Composable
+        fun row(label: String, value: String, color: Color = p.text, small: Boolean = false) {
+            Row(Modifier.fillMaxWidth().padding(vertical = if (small) 2.dp else 5.dp)) {
+                Text(label, fontSize = if (small) 13.sp else 14.sp, color = if (small) p.muted else p.text, modifier = Modifier.weight(1f))
+                Text(value, fontSize = if (small) 13.sp else 14.sp, fontWeight = if (small) FontWeight.Normal else FontWeight.SemiBold, color = if (small) p.muted else color)
+            }
+        }
+        row("Net Disposable Income", fmt(m.income))
+        row("Spent", "-" + fmt(m.spent))
+        row("Invested (mutual funds, demat, RD, PPF, NPS…)", "-" + fmt(m.invested), p.invest)
+        for ((id, amt) in investedBy) row("• " + (accMap[id]?.name ?: "Investment"), fmt(amt), small = true)
+        row("Insurance", "-" + fmt(m.insured), p.invest)
+        for (c in categories.filter { (m.insuredByCategory[it.id] ?: 0L) > 0L }) {
+            row("• " + c.name, fmt(m.insuredByCategory[c.id] ?: 0L), small = true)
+        }
+        Text(
+            "What is left of Net Disposable Income after spending, investing and insurance.",
+            fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 6.dp)
+        )
     }
 }

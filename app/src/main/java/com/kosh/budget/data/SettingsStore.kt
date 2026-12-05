@@ -17,7 +17,9 @@ data class AppSettings(
     val lockTimeoutSec: Int = 30,
     val blockScreenshots: Boolean = false,
     val goalPercent: Int = 50,
-    val salaryNextMonth: Boolean = true
+    val salaryNextMonth: Boolean = true,
+    /** iSaveMoney's "Don't change the formula when I go over the total budgeted" for the Provisional balance. */
+    val provisionalFixed: Boolean = false
 )
 
 class SettingsStore(context: Context) {
@@ -37,7 +39,8 @@ class SettingsStore(context: Context) {
         lockTimeoutSec = prefs.getInt("lockTimeoutSec", 30),
         blockScreenshots = prefs.getBoolean("blockScreenshots", false),
         goalPercent = prefs.getInt("goalPercent", 50),
-        salaryNextMonth = prefs.getBoolean("salaryNextMonth", true)
+        salaryNextMonth = prefs.getBoolean("salaryNextMonth", true),
+        provisionalFixed = prefs.getBoolean("provisionalFixed", false)
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -55,6 +58,7 @@ class SettingsStore(context: Context) {
             .putBoolean("blockScreenshots", next.blockScreenshots)
             .putInt("goalPercent", next.goalPercent)
             .putBoolean("salaryNextMonth", next.salaryNextMonth)
+            .putBoolean("provisionalFixed", next.provisionalFixed)
             .apply()
         _state.value = next
     }

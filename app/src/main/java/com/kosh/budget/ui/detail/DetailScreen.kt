@@ -73,7 +73,10 @@ fun DetailScreen(
         val prev = Stats.shift(month, -1)
         entries.filter { it.monthKey == prev && it.categoryId in ids && it.type != EntryType.TRANSFER }.sumOf { it.amount }
     }
-    val planned = remember(budgets, month, ids) { budgets.filter { it.monthKey == month && it.categoryId in ids }.sumOf { it.amount } }
+    val planned = remember(budgets, month, ids, categories) {
+        if (isGroup) Stats.groupPlanned(key, categories, budgets.filter { it.monthKey == month }.associate { it.categoryId to it.amount })
+        else budgets.filter { it.monthKey == month && it.categoryId in ids }.sumOf { it.amount }
+    }
     val pct = when {
         planned > 0L -> total * 100.0 / planned
         total > 0L -> 100.0

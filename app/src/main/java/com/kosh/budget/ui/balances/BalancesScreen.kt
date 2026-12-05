@@ -36,6 +36,7 @@ fun BalancesScreen(vm: MainViewModel) {
     val settings by vm.settings.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val entries by vm.entries.collectAsState()
+    val month by vm.month.collectAsState()
     val indian = settings.numberFormat == "indian"
     val fmt: (Long) -> String = { Money.format(it, indian) }
     val today = LocalDate.now()
@@ -81,6 +82,51 @@ fun BalancesScreen(vm: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { ScreenHeader("Balances", subtitle = "As of ${dayLabel(today, today)}") }
+        // Balance on the 1st of the month chosen on Home (bank, cash, UPI Lite), and how it changed since.
+        item {
+            val ym = Stats.monthOf(month)
+            val first = ym.atDay(1).toEpochDay()
+            val last = minOf(today, ym.atEndOfMonth()).toEpochDay()
+            val pool = visible.filter { Stats.isPool(it) }
+            val rows = pool.map { a -> Triple(a, Stats.balanceAt(a, entries, first - 1), Stats.balanceAt(a, entries, last)) }
+                .filter { (a, b, _) -> a.type == AccountType.BANK || b != 0L }
+            val known = rows.filter { it.first.type != AccountType.BANK || it.first.openingBalance != 0L }
+            val onFirst = known.sumOf { it.second }
+            val atLast = known.sumOf { it.third }
+            KCard {
+                Text("Balance on 1 ${Stats.shortLabel(month)} ${ym.year}", fontSize = 13.sp, color = p.muted)
+                Text(fmt(onFirst), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = p.text)
+                Spacer(Modifier.height(4.dp))
+                rows.forEach { (a, b, _) ->
+                    val unset = a.type == AccountType.BANK && a.openingBalance == 0L
+                    HorizontalDivider(color = p.line)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { editing = a }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.text)
+                            if (unset) Text("Balance not set. Tap to set it.", fontSize = 12.sp, color = p.warn)
+                        }
+                        Text(if (unset) "—" else fmt(b), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (b < 0L && !unset) p.spend else p.text)
+                    }
+                }
+                HorizontalDivider(color = p.line)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Text(if (last >= today.toEpochDay()) "Balance now" else "Balance at month end", fontSize = 14.sp, color = p.text, modifier = Modifier.weight(1f))
+                    Text(fmt(atLast), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+                }
+                val change = atLast - onFirst
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("Change this month", fontSize = 14.sp, color = p.text, modifier = Modifier.weight(1f))
+                    Text((if (change > 0L) "+" else "") + fmt(change), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (change < 0L) p.danger else p.income)
+                }
+                Text(
+                    "Bank, cash and UPI Lite at the start of ${Stats.label(month)}. Not part of Net Disposable Income. Tap an account to set its balance.",
+                    fontSize = 12.sp, color = p.faint, modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
         item {
             KCard {
                 Text("Total in your bank accounts", fontSize = 13.sp, color = p.muted)

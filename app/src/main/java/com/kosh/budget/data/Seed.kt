@@ -9,10 +9,12 @@ object Seed {
     const val INCOME_GROUP = "Income"
     const val OTHER_RECEIVED_GROUP = "Other money received"
     const val SET_ASIDE_GROUP = "Investments & insurance"
-    val COUNTED_INCOME = setOf("salary", "arrears", "allowances & claims", "dividend", "cashback & rewards")
+    val COUNTED_INCOME = setOf("salary", "arrears", "allowances & claims", "dividend", "interest", "cashback & rewards")
     const val SPENT_FROM_RECEIVED = "Spent from money received"
     /** Booked inside an investment account when its value is updated; never part of income or spending. */
     const val INVEST_RETURNS = "Investment returns"
+    /** A hidden category that carries a whole group's budget (e.g. "Group budget · Daily Living"). */
+    const val GROUP_BUDGET_PREFIX = "Group budget · "
     const val INVEST_LOSS = "Investment loss"
 
     fun accounts(today: LocalDate): List<Account> {
@@ -40,11 +42,11 @@ object Seed {
 
     fun categories(): List<Category> {
         val groups = listOf(
-            Triple(CategoryKind.INCOME, INCOME_GROUP, listOf("Salary", "Arrears", "Allowances & claims", "Dividend", "Cashback & rewards")),
+            Triple(CategoryKind.INCOME, INCOME_GROUP, listOf("Salary", "Arrears", "Allowances & claims", "Dividend", "Interest", "Cashback & rewards")),
             Triple(
                 CategoryKind.INCOME, OTHER_RECEIVED_GROUP,
                 listOf(
-                    "Interest", "Profit from demat", "Rental income", "Refund", "Gift received", "Borrowed",
+                    "Profit from demat", "Rental income", "Refund", "Gift received", "Borrowed",
                     RECEIVED_FROM_OTHERS, RECEIVED_FOR_EXPENDITURE, INVEST_RETURNS, "Other income"
                 )
             ),

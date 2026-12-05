@@ -49,6 +49,29 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
             repo.seedIfEmpty()
             repo.ensureDefaults()
             val prefs = app.getSharedPreferences("kosh_migrations", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("dedupV2", false)) {
+                // One payment saved twice (bank statement, and iSaveMoney with a hand-typed date): keep the one you
+                // filed yourself (not under a catch-all "Other ..." category), else the earlier one.
+                val cats = repo.categoriesSnapshot().associate { it.id to it.name }
+                fun catchAll(e: Entry) = e.categoryId?.let { cats[it] }?.startsWith("Other", ignoreCase = true) ?: false
+                // Only bank accounts get the same payment from two sources; cash and wallet lines come from you alone.
+                val banks = repo.accountsSnapshot().filter { it.type == com.kosh.budget.data.AccountType.BANK }.map { it.id }.toSet()
+                val pairs = com.kosh.budget.domain.importer.Dedupe.duplicatesIn(
+                    repo.entriesSnapshot().filter { it.accountId in banks || it.toAccountId in banks },
+                    differentNotes = true, separateImports = true
+                )
+                for ((a, b) in pairs) repo.deleteEntry(if (catchAll(a) && !catchAll(b)) a.id else b.id)
+                prefs.edit().putBoolean("dedupV2", true).apply()
+            }
+            if (!prefs.getBoolean("interestV1", false)) {
+                // Interest counts in Net Disposable Income, like salary, dividends and cashback.
+                for (c in repo.categoriesSnapshot()) {
+                    if (c.kind == com.kosh.budget.data.CategoryKind.INCOME && c.name.equals("Interest", ignoreCase = true) && c.groupName != Seed.INCOME_GROUP) {
+                        repo.saveCategory(c.copy(groupName = Seed.INCOME_GROUP))
+                    }
+                }
+                prefs.edit().putBoolean("interestV1", true).apply()
+            }
             if (!prefs.getBoolean("groupsV1", false)) {
                 repo.arrangeGroups()
                 prefs.edit().putBoolean("groupsV1", true).apply()
@@ -163,6 +186,28 @@ class MainViewModel(private val app: KoshApp) : ViewModel() {
 
     fun deleteCategory(id: Long, result: (Boolean) -> Unit) {
         viewModelScope.launch { result(repo.deleteCategoryIfUnused(id)) }
+    }
+
+    /** Saves a month's budgets: one amount per group (kept on a hidden holder category) plus any category amounts. */
+    fun saveGroupBudgets(monthKey: Int, groups: Map<String, Long>, categoryAmounts: Map<Long, Long>, done: () -> Unit) {
+        viewModelScope.launch {
+            var cats = repo.categoriesSnapshot()
+            val all = HashMap(categoryAmounts)
+            for ((group, amount) in groups) {
+                val name = Seed.GROUP_BUDGET_PREFIX + group
+                var holder = cats.firstOrNull { it.name == name }
+                if (holder == null && amount > 0L) {
+                    repo.saveCategory(
+                        Category(name = name, kind = com.kosh.budget.data.CategoryKind.EXPENSE, groupName = group, archived = true, sortOrder = 9999)
+                    )
+                    cats = repo.categoriesSnapshot()
+                    holder = cats.firstOrNull { it.name == name }
+                }
+                if (holder != null) all[holder.id] = amount
+            }
+            repo.saveBudgets(monthKey, all)
+            done()
+        }
     }
 
     fun saveBudgets(monthKey: Int, amounts: Map<Long, Long>, done: () -> Unit) {

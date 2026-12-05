@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.kosh.budget.data.Category
 import com.kosh.budget.data.CategoryKind
 import com.kosh.budget.data.Seed
+import com.kosh.budget.domain.Stats
 import com.kosh.budget.ui.MainViewModel
 import com.kosh.budget.ui.components.KCard
 import com.kosh.budget.ui.components.Pill
@@ -35,7 +36,7 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<Category?>(null) }
     var adding by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val groups = categories.filter { it.kind == kind }.groupBy { it.groupName }
+    val groups = categories.filter { it.kind == kind && !Stats.isGroupBudget(it) }.groupBy { it.groupName }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -196,7 +197,7 @@ fun CategoryDialog(
                         Column(Modifier.weight(1f)) {
                             Text("Counts in Net Disposable Income", color = p.text)
                             Text(
-                                "On for salary, dividends and cashback. Off for money from other people, refunds and transfers.",
+                                "On for salary, dividends, interest and cashback. Off for money from other people, refunds and transfers.",
                                 fontSize = 12.sp, color = p.faint
                             )
                         }

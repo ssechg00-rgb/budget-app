@@ -66,6 +66,7 @@ fun SettingsScreen(
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var setPin by remember { mutableStateOf(false) }
+    var dupOpen by remember { mutableStateOf(false) }
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -159,6 +160,7 @@ fun SettingsScreen(
         ) {
             if (tab == 0) {
                 ToolRow("Reports", "Monthly budget report like iSaveMoney, yearly investments and net worth. Save or share as PDF.", onClick = onReports)
+                ToolRow("Find duplicate entries", "The same payment saved twice, e.g. from a bank statement and from iSaveMoney a day apart.") { dupOpen = true }
                 ToolRow("Backup", "Save all your data as a file on this phone or in Google Drive.") {
                     saveBackup.launch("kosh-backup-${LocalDate.now()}.json")
                 }
@@ -344,6 +346,7 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel", color = p.muted) } }
         )
     }
+    if (dupOpen) DuplicatesDialog(vm, onClose = { dupOpen = false })
     if (setPin) {
         PinDialog(
             onDismiss = { setPin = false },
@@ -434,5 +437,47 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 Text("Cancel", color = p.muted)
             }
         }
+    )
+}
+
+@Composable
+private fun DuplicatesDialog(vm: MainViewModel, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val entries by vm.entries.collectAsState()
+    val accounts by vm.accounts.collectAsState()
+    val settings by vm.settings.collectAsState()
+    val names = remember(accounts) { accounts.associate { it.id to it.name } }
+    val pairs = remember(entries) { com.kosh.budget.domain.importer.Dedupe.duplicatesIn(entries, differentNotes = true) }
+    val fmt: (Long) -> String = { com.kosh.budget.domain.Money.format(it, settings.numberFormat == "indian") }
+    fun label(e: com.kosh.budget.data.Entry): String {
+        val day = DateFmt.format(LocalDate.ofEpochDay(e.date), "d MMM")
+        val where = names[e.accountId].orEmpty() + (e.toAccountId?.let { " → " + names[it].orEmpty() } ?: "")
+        return "$day · ${e.note.ifBlank { "Entry" }} · $where"
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = p.surface,
+        title = { Text("Duplicate entries", color = p.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (pairs.isEmpty()) {
+                    Text("No duplicates found.", color = p.muted, fontSize = 14.sp)
+                } else {
+                    Text("Each pair looks like one payment saved twice. Delete the one you don't want.", color = p.muted, fontSize = 13.sp)
+                }
+                for ((a, b) in pairs) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.bg).padding(10.dp)) {
+                        Text(fmt(a.amount), fontWeight = FontWeight.Bold, color = p.text, fontSize = 15.sp)
+                        for (e in listOf(a, b)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(label(e), fontSize = 13.sp, color = p.text, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { vm.deleteEntry(e.id) {} }) { Text("Delete", color = p.danger) }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", color = p.accent) } }
     )
 }

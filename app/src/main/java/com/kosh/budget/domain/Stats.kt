@@ -68,6 +68,25 @@ object Stats {
         return key
     }
 
+    /**
+     * iSaveMoney's Provisional balance: Net Disposable Income − Total budgeted; once spending goes over the budget,
+     * Net Disposable Income − Total expenditure, unless [fixed] ("don't change the formula") is on.
+     */
+    fun provisional(ndi: Long, expenditure: Long, budgeted: Long, fixed: Boolean): Long =
+        if (!fixed && expenditure > budgeted) ndi - expenditure else ndi - budgeted
+
+    fun isGroupBudget(c: Category): Boolean = c.name.startsWith(Seed.GROUP_BUDGET_PREFIX)
+
+    /**
+     * A group's budget: the amount set for the whole group (like iSaveMoney), or, when none is set,
+     * the sum of the amounts set for its categories.
+     */
+    fun groupPlanned(group: String, categories: List<Category>, planned: Map<Long, Long>): Long {
+        val inGroup = categories.filter { it.kind == CategoryKind.EXPENSE && it.groupName == group }
+        val whole = inGroup.filter { isGroupBudget(it) }.sumOf { planned[it.id] ?: 0L }
+        return if (whole > 0L) whole else inGroup.filter { !isGroupBudget(it) }.sumOf { planned[it.id] ?: 0L }
+    }
+
     fun outsideIds(categories: List<Category>): Set<Long> =
         categories.filter {
             it.name.equals(Seed.RECEIVED_FOR_EXPENDITURE, ignoreCase = true) ||
