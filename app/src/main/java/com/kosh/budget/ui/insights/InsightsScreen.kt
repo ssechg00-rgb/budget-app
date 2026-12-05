@@ -110,11 +110,12 @@ private fun KeptCard(months: List<MonthStats>, goal: Int) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
-                    val kept = m.keptPercent
+                    // The number on top is the share of income left in the bank (the green part).
+                    val bankPct = if (m.income > 0L) ((m.saved * 100.0) / m.income).roundToInt() else null
                     Text(
-                        if (kept != null) "$kept%" else "–",
+                        if (bankPct != null) "$bankPct%" else "–",
                         fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        color = if (kept != null && kept >= goal) p.income else p.warn
+                        color = if (bankPct != null && bankPct >= 0) p.saved else p.danger
                     )
                     Spacer(Modifier.height(4.dp))
                     val total = maxOf(m.income, m.spent + m.putAside)
@@ -139,8 +140,19 @@ private fun KeptCard(months: List<MonthStats>, goal: Int) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        val last = months.last()
+        if (last.income > 0L) {
+            fun pct(v: Long) = ((v * 100.0) / last.income).roundToInt()
+            val kept = pct(last.putAside + last.saved)
+            Text(
+                "${Stats.label(last.monthKey)}: saved in bank ${pct(last.saved)}%, invested & insured ${pct(last.putAside)}%, " +
+                    "spent ${pct(last.spent)}% of Net Disposable Income. Kept (bank + invested) $kept%, goal $goal%.",
+                fontSize = 12.sp, color = if (kept >= goal) p.text else p.warn
+            )
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
-            "Each bar is that month's income. Kept = invested, insured and saved in bank. Your goal is $goal%.",
+            "Each bar is that month's Net Disposable Income. The number on top is the part saved in the bank.",
             fontSize = 12.sp, color = p.muted
         )
     }
